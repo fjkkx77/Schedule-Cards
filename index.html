@@ -1377,13 +1377,13 @@ body.title-reader-open .ptr{margin-left:calc(var(--title-reader-scrollbar,0px) /
 #titleReaderText{
   min-height:0;margin:0;padding:12px var(--reader-gutter) 20px;overflow-y:auto;overscroll-behavior:contain;
   font-size:clamp(16px,2.25vw,17px);line-height:1.7;
-  white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  text-align:justify;text-align-last:start;text-justify:inter-character;
   cursor:text;-webkit-user-select:text;user-select:text;
 }
+.title-reader-token{word-break:break-all}
 @media (max-width:520px){
   #titleReader{--reader-gutter:clamp(16px,4.5vw,24px)}
-  #titleReaderText{text-wrap:wrap;text-align:justify;text-align-last:start;text-justify:inter-character}
-  .title-reader-token{word-break:break-all}
 }
 
 /* ============ 搜索 + 跳到分组（2026-10-18） ============
@@ -3411,7 +3411,7 @@ var titleReaderText = document.getElementById("titleReaderText");
 var titleReadFrom = null, titleReadId = null, titleReadY = 0, titleReadExit = null;
 
 function setTitleReaderText(text){
-  /* 技术标识符可在窄屏接着上一行排，普通英文单词和原文空格按原规则保留。 */
+  /* 技术标识符可跨行排，普通英文单词和原文空格按原规则保留。 */
   var parts = text.split(/([a-z\d]+(?:[_@./][a-z\d]+)+)/gi);
   var content = document.createDocumentFragment();
   parts.forEach(function(part, i){
