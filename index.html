@@ -95,7 +95,7 @@
 
 /* 关掉浏览器自带的下拉刷新，换成下面这套自己的，避免两套同时触发 */
 html,body{overscroll-behavior-y:contain}
-html{-webkit-text-size-adjust:100%}   /* 别在 html 上加 overflow-x:clip：试过，会让拖动时滚轮滚不动（10-17 twohand2 实测）。往右滑卡片伸出右边，靠 body 的 overflow-x:hidden 挡住横向拖动 */
+html{-webkit-text-size-adjust:100%}   /* 横向裁切放在 .app-viewport：写在 html 上会影响拖动时的滚轮滚动。 */
 
 /* ---- 下拉刷新指示器 ---- */
 .ptr{
@@ -169,6 +169,8 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
 #syncSheet > .actions:last-child{margin-bottom:calc(-10px - var(--safe-b))}
 
 /* ============ 外层布局 ============ */
+/* 在视口宽的容器内裁掉横滑卡片的溢出，避免它撑宽页面。空白处保留竖向滚动与双指缩放。 */
+.app-viewport{overflow-x:clip;touch-action:pan-y pinch-zoom}
 .app{
   max-width:600px;
   margin:0 auto;
@@ -1502,6 +1504,7 @@ body.sel-mode .row .row-main{padding-left:48px}
 </head>
 <body>
 
+<div class="app-viewport">
 <div class="app">
   <div class="cbar" id="cbar" aria-hidden="true"><div class="cbar-in"><button type="button" class="cbar-t" id="cbarTitle" title="单击回顶部，双击到底部" aria-label="日程卡片，单击回顶部，双击到底部" tabindex="-1">日程卡片</button><span id="cbarB" style="display:flex;gap:10px"></span></div></div>
   <div class="topbar">
@@ -1605,6 +1608,7 @@ body.sel-mode .row .row-main{padding-left:48px}
   </section>
 
   <p class="foot" id="foot">数据保存在本机浏览器里，换设备或清理缓存会丢失，重要日程记得用「导出备份」。</p>
+</div>
 </div>
 
 <div class="ptr" id="ptr" aria-hidden="true"><span class="ptr-c">↓</span></div>
