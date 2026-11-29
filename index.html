@@ -2706,7 +2706,9 @@ window.addEventListener("popstate", function(){
   var wantOd = !!st.od, wantSc = !!st.sc, wantAr = !!st.ar, wantFv = !!st.fv;
   if(wantOd === odView && wantSc === scView && wantAr === arView && wantFv === fvView) return;
   var backY = scView && !wantSc ? scScrollY : arView && !wantAr ? arScrollY : fvView && !wantFv ? fvScrollY : odScrollY;
+  var enteringFv = !fvView && wantFv;
   odView = wantOd; scView = wantSc; arView = wantAr; fvView = wantFv;
+  if(enteringFv) fvReset();
   lswClose(false);
   render();
   scSafe(function(){ scRender(); scWakeSync(); });
@@ -2885,22 +2887,24 @@ function renderArchive(isCard){
      只算倒数中的（numInfo 的 left / dueToday），自动模式还没到日子的也算；已过期的不算（有「只看已过期」管）
    · 正数：卡片上是正数的（numInfo 的 mode 为 up，含自动模式过了日子转正数的、还没开始的），累计最久的在上面
    这些都是用户 2026-10-21 定的。看的是 boardEvents：归档的、短期倒计时不算。
-   选了哪一格记在本机（单独一个键，不进导出、不同步），下次进来还是它 */
+   2026-11-29 用户指定：每次进入筛选界面默认选中「倒数到期 → 3 天内」，自定义界面默认清空（不记忆上次选择与天数） */
 var fvView = false;       /* 是否处于筛选视图 */
 var fvScrollY = 0;        /* 进来前主页滚到哪 */
 var FV_KEY = "schedule-cards-filter-v1";
 var FV_RANGES = ["0", "3", "7", "30", "c"];
-var fv = {tab: "due", range: "7", custom: null};
-function fvLoad(){
-  try{
-    var d = JSON.parse(localStorage.getItem(FV_KEY) || "null");
-    if(!d) return;
-    if(d.tab === "due" || d.tab === "up") fv.tab = d.tab;
-    if(FV_RANGES.indexOf(d.range) > -1) fv.range = d.range;
-    if(typeof d.custom === "number" && d.custom >= 0 && d.custom <= 9999 && d.custom === Math.floor(d.custom)) fv.custom = d.custom;
-  }catch(e){}
+var fv = {tab: "due", range: "3", custom: null};
+var fvDays = document.getElementById("fvDays");
+function fvReset(){
+  fv.tab = "due";
+  fv.range = "3";
+  fv.custom = null;
+  if(fvDays) fvDays.value = "";
 }
-function fvSave(){ try{ localStorage.setItem(FV_KEY, JSON.stringify(fv)); }catch(e){} }
+function fvLoad(){
+  fvReset();
+  try{ localStorage.removeItem(FV_KEY); }catch(e){}
+}
+function fvSave(){}
 /* 还剩几天到期（按卡片上显示的数）；不是「倒数中」的返回 -1 */
 function fvLeft(ev, t){
   var i = numInfo(ev, t);
@@ -2929,6 +2933,7 @@ function fvList(t){
 function enterFv(){
   if(fvView) return;
   fvScrollY = window.scrollY;
+  fvReset();
   try{ history.pushState({fv:1}, ""); }catch(e){}
   fvView = true;
   lswClose(false);
@@ -2960,10 +2965,15 @@ document.getElementById("fvDone").addEventListener("click", leaveFv);
     fv.tab = b.getAttribute("data-tab"); fvSave(); render();
   });
 });
-var fvDays = document.getElementById("fvDays");
 [].forEach.call(document.querySelectorAll("#fvChips button"), function(b){
   b.addEventListener("click", function(){
-    fv.range = b.getAttribute("data-r"); fvSave(); render();
+    var next = b.getAttribute("data-r");
+    if(next !== fv.range){
+      /* 切进「自定义」或离开「自定义」均清空天数，保证自定义界面默认什么都没有、芯片显示「—」 */
+      fv.custom = null;
+      if(fvDays) fvDays.value = "";
+    }
+    fv.range = next; render();
     /* 点「自定义」当下就聚焦，iOS 才会弹出键盘（focus 要在手势里同步调） */
     if(fv.range === "c"){ try{ fvDays.focus(); fvDays.select(); }catch(e){} }
   });
