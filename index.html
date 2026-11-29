@@ -149,9 +149,10 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
   flex:0 1 auto;margin-right:auto;min-width:0;max-width:100%;
   height:44px;line-height:44px;padding:0 6px;margin-left:-6px;border:0;border-radius:10px;background:transparent;
   overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:700;color:var(--text);white-space:nowrap;text-align:left;
-  user-select:none;-webkit-user-select:none;transition:opacity .16s ease;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
 }
 .cbar-t:active,.cbar-t.is-press,.brand-t:active,.brand-t.is-press{opacity:.55;transition:none}
+.cbar-t.tj-hidden,.brand-t.tj-hidden{opacity:0 !important;pointer-events:none !important;transition:none}
 @media (hover:hover){ .cbar-t:hover,.brand-t:hover{opacity:.76} }
 .cbar-t:focus-visible,.brand-t:focus-visible{outline:2px solid #2f86f6;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.cbar,.cbar-t,.brand-t{transition:none}}
@@ -200,7 +201,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
   padding:0;border:0;border-radius:10px;background:transparent;
   color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:left;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  user-select:none;-webkit-user-select:none;transition:opacity .16s ease;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
 }
 /* 2026-10-18 右上角多了搜索按钮（用户选的「丙」），一行四个 44px 按钮。360 以下放不下 28px 的标题：
    列间距收到 6、标题按剩下的宽度算（「日程卡片」四个字，(屏宽 − 两侧 28 − 四个按钮和间距 200) ÷ 4，320 宽约 23px）。375 起跟以前一样 */
@@ -1500,16 +1501,146 @@ body.sel-mode .row .row-main{padding-left:48px}
 .mv-list .sr-box + .sr-box{margin-top:12px}
 .mv-list .sr-row.acc{color:#2f86f6;font-weight:700}
 .mv-list .sr-row:disabled{opacity:.45}
+
+/* ============ 标题长按 3D Touch 分组跳转浮层（2026-11-29，方案 A 液态玻璃） ============
+   长按大标题（#brandTitle）或吸顶小栏标题（#cbarTitle）浮起成液态玻璃胶囊并弹出同材质分组菜单，
+   支持「按住→浮起→不松手直滑选组→松手即跳」与「松手后再点选」，桌面端亦支持鼠标长按/右键标题。 */
+.tj-layer{
+  position:fixed;inset:0;z-index:48;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
+.tj-back{
+  position:fixed;inset:0;z-index:1;
+  background:rgba(16,22,34,.16);
+  -webkit-backdrop-filter:blur(8px) saturate(1.18);backdrop-filter:blur(8px) saturate(1.18);
+  opacity:0;
+}
+.tj-anchor{
+  position:fixed;z-index:2;
+  display:inline-flex;align-items:center;
+  max-width:calc(100vw - 16px);
+  padding:8px 16px;border-radius:20px;
+  border:1px solid rgba(255,255,255,.82);
+  background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(246,249,255,.70));
+  -webkit-backdrop-filter:blur(26px) saturate(2.1);backdrop-filter:blur(26px) saturate(2.1);
+  box-shadow:0 12px 32px rgba(15,23,42,.14),0 2px 6px rgba(15,23,42,.06),inset 0 1.5px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.4);
+  color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;
+  transform-origin:left center;will-change:transform,opacity;
+}
+.tj-anchor.is-bar{padding:6px 13px;border-radius:15px}
+.tj-menu{
+  position:fixed;z-index:3;
+  width:min(252px,calc(100vw - 24px));
+  padding:6px;border-radius:22px;
+  border:1px solid rgba(255,255,255,.78);
+  background:linear-gradient(165deg,rgba(255,255,255,.84),rgba(246,249,255,.70));
+  -webkit-backdrop-filter:blur(30px) saturate(2.15);backdrop-filter:blur(30px) saturate(2.15);
+  box-shadow:0 24px 56px rgba(15,23,42,.20),0 6px 16px rgba(15,23,42,.08),inset 0 1.5px 0 rgba(255,255,255,.92);
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;scrollbar-color:var(--text-3) transparent;
+  transform-origin:24px 0;will-change:transform,opacity;
+}
+.tj-item{
+  display:flex;align-items:center;gap:10px;width:100%;
+  min-height:44px;padding:8px 11px;border:0;border-radius:14px;
+  background:transparent;color:var(--text);text-align:left;
+  font-size:15px;font-weight:600;line-height:1.25;
+  transition:background-color .12s ease,color .12s ease,transform .14s cubic-bezier(.2,.9,.3,1);
+}
+.tj-item:focus-visible{outline:2px solid #2f86f6;outline-offset:-2px}
+.tj-bar{flex:0 0 auto;width:4px;height:18px;border-radius:2px;background:var(--c,var(--text-3))}
+.tj-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tj-cur-dot{
+  flex:0 0 auto;width:6px;height:6px;border-radius:50%;
+  background:#2f86f6;box-shadow:0 0 0 3px rgba(47,134,246,.18);
+}
+.tj-cnt{
+  flex:0 0 auto;font-size:12.5px;font-weight:700;color:var(--text-2);
+  font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:99px;
+  background:rgba(15,23,42,.06);
+}
+.tj-chev{
+  flex:0 0 auto;width:14px;height:14px;fill:none;stroke:currentColor;
+  stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;
+  color:var(--text-3);opacity:.72;margin-left:-4px;
+}
+.tj-item.is-cur{background:rgba(47,134,246,.09)}
+.tj-item.is-cur .tj-name{color:var(--lsw-pin-fg);font-weight:700}
+.tj-item.is-hot,.tj-item.is-press{
+  background:rgba(47,134,246,.16);color:var(--lsw-pin-fg);
+  transform:scale(1.016);transition:background-color .06s ease,transform .1s cubic-bezier(.2,.9,.3,1);
+}
+.tj-item.is-hot .tj-cnt,.tj-item.is-press .tj-cnt{background:rgba(47,134,246,.14);color:var(--lsw-pin-fg)}
+.tj-item.is-hot .tj-chev{color:var(--lsw-pin-fg);opacity:1}
+@media (hover:hover){
+  .tj-item:hover:not(.is-hot){background:rgba(47,134,246,.10)}
+}
+.tj-item.is-act{color:var(--lsw-pin-fg);font-weight:700}
+.tj-act-ic{
+  flex:0 0 auto;width:20px;height:20px;border-radius:7px;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(47,134,246,.14);color:var(--lsw-pin-fg);font-size:15px;font-weight:800;line-height:1;
+}
+.tj-sep{height:1px;margin:4px 10px;background:rgba(15,23,42,.08)}
+.tj-empty-tip{
+  margin:0;padding:10px 12px 9px;font-size:13px;font-weight:600;line-height:1.45;
+  color:var(--text-2);text-align:left;
+}
+@supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  .tj-back{background:rgba(16,22,34,.32)}
+  .tj-anchor,.tj-menu{background:var(--surface)}
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .tj-back{background:rgba(5,8,14,.38)}
+  :root:not([data-theme="light"]) .tj-anchor{
+    border-color:rgba(255,255,255,.18);
+    background:linear-gradient(155deg,rgba(54,60,74,.84),rgba(34,39,49,.74));
+    box-shadow:0 14px 36px rgba(0,0,0,.48),0 2px 8px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  :root:not([data-theme="light"]) .tj-menu{
+    border-color:rgba(255,255,255,.16);
+    background:linear-gradient(165deg,rgba(48,54,68,.82),rgba(30,35,44,.76));
+    box-shadow:0 26px 60px rgba(0,0,0,.58),0 8px 20px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.20);
+  }
+  :root:not([data-theme="light"]) .tj-cnt{background:rgba(255,255,255,.09)}
+  :root:not([data-theme="light"]) .tj-cur-dot{background:#5ba0ff;box-shadow:0 0 0 3px rgba(91,160,255,.24)}
+  :root:not([data-theme="light"]) .tj-item.is-cur{background:rgba(75,155,255,.14)}
+  :root:not([data-theme="light"]) .tj-item.is-hot,:root:not([data-theme="light"]) .tj-item.is-press{background:rgba(75,155,255,.24);color:#8ec0ff}
+  :root:not([data-theme="light"]) .tj-item.is-hot .tj-cnt,:root:not([data-theme="light"]) .tj-item.is-press .tj-cnt{background:rgba(75,155,255,.22);color:#9cc8ff}
+  :root:not([data-theme="light"]) .tj-act-ic{background:rgba(75,155,255,.20)}
+  :root:not([data-theme="light"]) .tj-sep{background:rgba(255,255,255,.10)}
+}
+:root[data-theme="dark"] .tj-back{background:rgba(5,8,14,.38)}
+:root[data-theme="dark"] .tj-anchor{
+  border-color:rgba(255,255,255,.18);
+  background:linear-gradient(155deg,rgba(54,60,74,.84),rgba(34,39,49,.74));
+  box-shadow:0 14px 36px rgba(0,0,0,.48),0 2px 8px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.22);
+}
+:root[data-theme="dark"] .tj-menu{
+  border-color:rgba(255,255,255,.16);
+  background:linear-gradient(165deg,rgba(48,54,68,.82),rgba(30,35,44,.76));
+  box-shadow:0 26px 60px rgba(0,0,0,.58),0 8px 20px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.20);
+}
+:root[data-theme="dark"] .tj-cnt{background:rgba(255,255,255,.09)}
+:root[data-theme="dark"] .tj-cur-dot{background:#5ba0ff;box-shadow:0 0 0 3px rgba(91,160,255,.24)}
+:root[data-theme="dark"] .tj-item.is-cur{background:rgba(75,155,255,.14)}
+:root[data-theme="dark"] .tj-item.is-hot,:root[data-theme="dark"] .tj-item.is-press{background:rgba(75,155,255,.24);color:#8ec0ff}
+:root[data-theme="dark"] .tj-item.is-hot .tj-cnt,:root[data-theme="dark"] .tj-item.is-press .tj-cnt{background:rgba(75,155,255,.22);color:#9cc8ff}
+:root[data-theme="dark"] .tj-act-ic{background:rgba(75,155,255,.20)}
+:root[data-theme="dark"] .tj-sep{background:rgba(255,255,255,.10)}
+@media (prefers-reduced-motion:reduce){
+  .tj-item,.tj-item.is-hot,.tj-item.is-press{transition:none;transform:none}
+}
 </style>
 </head>
 <body>
 
 <div class="app-viewport">
 <div class="app">
-  <div class="cbar" id="cbar" aria-hidden="true"><div class="cbar-in"><button type="button" class="cbar-t" id="cbarTitle" title="单击回顶部，双击到底部" aria-label="日程卡片，单击回顶部，双击到底部" tabindex="-1">日程卡片</button><span id="cbarB" style="display:flex;gap:10px"></span></div></div>
+  <div class="cbar" id="cbar" aria-hidden="true"><div class="cbar-in"><button type="button" class="cbar-t" id="cbarTitle" title="单击回顶部，双击到底部，长按或右键跳到分组" aria-label="日程卡片，单击回顶部，双击到底部，长按跳到分组" aria-haspopup="menu" aria-expanded="false" tabindex="-1">日程卡片</button><span id="cbarB" style="display:flex;gap:10px"></span></div></div>
   <div class="topbar">
     <div class="brand">
-      <h1><button type="button" class="brand-t" id="brandTitle" title="单击回顶部，双击到底部" aria-label="日程卡片，单击回顶部，双击到底部">日程卡片</button></h1>
+      <h1><button type="button" class="brand-t" id="brandTitle" title="单击回顶部，双击到底部，长按或右键跳到分组" aria-label="日程卡片，单击回顶部，双击到底部，长按跳到分组" aria-haspopup="menu" aria-expanded="false">日程卡片</button></h1>
       <p class="today" id="todayLine">今天</p>
       <p class="sync-line" id="syncLine" hidden></p>
     </div>
@@ -1637,6 +1768,13 @@ body.sel-mode .row .row-main{padding-left:48px}
 <!-- 排序方式菜单（2026-11-28，替换原生 <select>） -->
 <div class="menu-mask" id="sortMask" hidden></div>
 <div class="sort-menu" id="sortMenu" role="listbox" aria-label="排序方式" hidden></div>
+
+<!-- 标题长按 3D Touch 分组跳转浮层（2026-11-29，方案 A 液态玻璃） -->
+<div class="tj-layer" id="tjLayer" hidden>
+  <div class="tj-back" id="tjBack"></div>
+  <button type="button" class="tj-anchor" id="tjAnchor" tabindex="-1" aria-hidden="true"></button>
+  <div class="tj-menu" id="tjMenu" role="menu" aria-label="跳到分组"></div>
+</div>
 
 <!-- 分组管理：⋯ 菜单 + 重命名/删除弹窗 -->
 <div class="menu-mask" id="gmMask" hidden></div>
@@ -4482,7 +4620,7 @@ var cmLastPtr = "";
 document.addEventListener("pointerdown", function(e){ cmLastPtr = e.pointerType || ""; }, true);
 function cmBlocked(){
   if(titleReader.open) return true;
-  return dragOn || lswActive() || srOpen || selMode || sortOpen || !mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden ||
+  return dragOn || lswActive() || srOpen || selMode || sortOpen || tjOpen || !mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden ||
          !gpMask.hidden || !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || !mvMask.hidden || !cmMask.hidden ||
          (scMask && !scMask.hidden) || (scCfMask && !scCfMask.hidden);
 }
@@ -5413,6 +5551,7 @@ document.addEventListener("keydown", function(e){
     if(!cmMask.hidden){ cmClose(); return; }           /* 右键操作面板 */
     if(scCfMask && !scCfMask.hidden){ scCfClose(); return; }   /* 短期倒计时的两层也认 Esc */
     if(scMask && !scMask.hidden){ scCloseAdd(); return; }
+    if(tjOpen){ tjClose(true); return; }
     if(!gmMenu.hidden){ closeGroupMenu(true); return; }
     if(sortOpen){ closeSortMenu(true); return; }
     if(!gpMask.hidden){ closeGroupSheet(); return; }
@@ -6135,7 +6274,7 @@ document.addEventListener("pointerdown", function(e){
   if(!dragEnabled() || dragOn) return;
   if(TunePanel.owns(e.target)) return;      /* 调手感面板里的长按不起拖动 */
   if(e.pointerType === "mouse" && e.button !== 0) return;
-  if(!mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !cfMask.hidden || !askMask.hidden || sortOpen) return;
+  if(!mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !cfMask.hidden || !askMask.hidden || sortOpen || tjOpen) return;
   if(titleReader.open || srOpen || !mvMask.hidden || !cmMask.hidden || e.target.closest(".title-read")) return;
   if(lswOpen) return;       /* 有卡片正滑开着：这一下是去收回它/点按钮的，不起拖拽 */
   var scope = dragScope(e.target);
@@ -6311,6 +6450,15 @@ var SD_RANGES = [
   ["sdV",    "甩多快才关",   0.3, 2,   .05, "单位 px/ms：松手前 100ms 的平均速度超过它，就算「甩」，直接关", ""],
   ["sdDist", "甩至少拉多远", 10,  200, 5,   "甩的时候至少得拉下来这么多，太短的一抖不算", "px"]
 ];
+/* 标题长按 3D Touch 分组跳转参数（2026-11-29，方案 A 液态玻璃）：
+   Apple UILongPressGestureRecognizer 默认 500ms，iOS Haptic Touch「快」档约 300–350ms；
+   这里给 340ms 起点兼顾跟手与防误触（不影响单击/双击/5 连击），用户可在真机调手感面板按自己喜好微调 */
+var TJ_DEFAULT = {tjHold: 340, tjResp: 0.34, tjBounce: 0.26};
+var TJ_RANGES = [
+  ["tjHold",   "长按多久弹出", 180,  650,  20,  "单位毫秒：按住标题超过这个时间就浮起并弹出分组菜单", "毫秒"],
+  ["tjResp",   "弹出弹簧时长", 0.18, 0.65, .02, "单位秒：越小弹出越干脆，越大越舒展", "秒"],
+  ["tjBounce", "弹出弹性",     0,    0.6,  .02, "0＝不回弹；越大弹出越 Q 弹", ""]
+];
 var pressTP = TunePanel({
   project: "日程卡片", version: "press-v3", finalName: "PRESS_DEFAULT", qrSrc: "qrcode.js", secret: ".brand h1",
   groups: [{title: "按钮按下", params: PRESS_RANGES.map(function(t){
@@ -6318,13 +6466,15 @@ var pressTP = TunePanel({
             unit: /时长/.test(t[1]) ? "秒" : t[0] === "hold" ? "毫秒" : t[0] === "grow" ? "px" : /glow/.test(t[0]) || /弹性/.test(t[1]) ? "" : "倍"};
   })}, {title: "下拉关闭弹窗", params: SD_RANGES.map(function(t){
     return {key: t[0], label: t[1], min: t[2], max: t[3], step: t[4], default: SD_DEFAULT[t[0]], hint: t[5], unit: t[6]};
+  })}, {title: "标题长按菜单", params: TJ_RANGES.map(function(t){
+    return {key: t[0], label: t[1], min: t[2], max: t[3], step: t[4], default: TJ_DEFAULT[t[0]], hint: t[5], unit: t[6]};
   })}],
-  curves: [{label: "按下", resp: "inR", bounce: "inB"}, {label: "松开", resp: "outR", bounce: "outB"}],
+  curves: [{label: "按下", resp: "inR", bounce: "inB"}, {label: "松开", resp: "outR", bounce: "outB"}, {label: "长按弹出", resp: "tjResp", bounce: "tjBounce"}],
   onChange: function(v){ PRESS_CFG = v; }
 });
 var PRESS_CFG = pressTP.values();
 var PRESS_TIERS = [
-  {sel: ".menu button, .menu label, #gmMenu button, #sortMenu button, .dp-menu button, .cm-opt, .cm-cancel, .title-read", flat: true},
+  {sel: ".menu button, .menu label, #gmMenu button, #sortMenu button, .dp-menu button, .cm-opt, .cm-cancel, .title-read, .tj-item", flat: true},
   {sel: ".g-main, .cbar-t, .brand-t", flat: true},
   {sel: ".card, .row, .sc-card", card: true, k: 1},
   {sel: ".g-empty, .od-bar", card: true, k: .75},     /* 整块但不是内容卡片：缩得比卡片少一点（按卡片缩的幅度乘 0.75） */
@@ -6638,7 +6788,7 @@ document.addEventListener("touchstart", function(e){
   lsw = null;
   if(e.touches.length !== 1 || dragOn) return;
   if(TunePanel.owns(e.target)) return;      /* 调手感面板里的触摸不起左滑 */
-  if(!mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || sortOpen) return;
+  if(!mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || sortOpen || tjOpen) return;
   if(titleReader.open || srOpen || selMode || !mvMask.hidden || !cmMask.hidden) return;
   var t = e.target;
   if(lswOpen && t.closest(".lsw-acts")) return;              /* 点的是露出来的按钮，交给它的 click */
@@ -6901,7 +7051,7 @@ function ptrBlocked(){
 }
 /* 有浮层 / 正在拖 / 批量模式：这时候也不许因为「有新版本」把页面重新加载掉（填了一半的表单会丢） */
 function ptrOverlayOpen(){
-  return titleReader.open || dragOn || lswActive() || (scMask && !scMask.hidden) || (scCfMask && !scCfMask.hidden) || (scSwipe && scSwipe.active()) || !mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || sortOpen || srOpen || selMode || !mvMask.hidden || !cmMask.hidden;
+  return titleReader.open || dragOn || lswActive() || (scMask && !scMask.hidden) || (scCfMask && !scCfMask.hidden) || (scSwipe && scSwipe.active()) || !mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden || !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || sortOpen || tjOpen || srOpen || selMode || !mvMask.hidden || !cmMask.hidden;
 }
 function ptrPaint(d){
   ptrDist = d;
@@ -8149,6 +8299,617 @@ function srShowCard(id){
   try{ window.scrollTo({top:y, behavior:"smooth"}); }catch(e){ window.scrollTo(0, y); }
   flashEl(el, "sr-hit", 1700);
 }
+
+/* ================= 标题长按 3D Touch 分组跳转（2026-11-29，方案 A 液态玻璃） =================
+   仿 Apple UIContextMenuInteraction / Haptic Touch 交互：
+   · 长按大标题（#brandTitle）或吸顶小栏标题（#cbarTitle）→ 90ms 宽限期后轻微蓄力下压（不影响单击/双击/5 连击）
+     → 达阈值（默认 340ms，可在调手感面板微调）标题浮起为液态玻璃胶囊、下方弹簧弹出同材质分组菜单、背景柔焦虚化；
+   · 一指到底：弹出后不松手直接顺势下滑，逐行高亮（超长自动边缘滚动），松手即跳并触发原有展开与蓝框闪烁；
+     若原地松手则保持菜单打开供点选，若滑出菜单区到空白处松手则取消关闭；
+   · 桌面端同时支持鼠标长按与右键标题呼出，支持方向键 / Home / End / Esc 与焦点还原；
+   · 主页无分组时按用户选定的方案 ① 兜底：显示轻提示「当前主页还没有分组」+「＋ 新建分组」。 */
+var tjOpen = false, tjClose = function(){};
+(function(){
+  var tjLayer = document.getElementById("tjLayer");
+  var tjBack = document.getElementById("tjBack");
+  var tjAnchor = document.getElementById("tjAnchor");
+  var tjMenu = document.getElementById("tjMenu");
+  var brandTitle = document.getElementById("brandTitle");
+  var cbarTitle = document.getElementById("cbarTitle");
+  if(!tjLayer || !tjMenu) return;
+
+  var TJ_SLOP = 10;          /* 长按蓄力期间手指挪动超过该距离即让位给滚动/下拉刷新 */
+  var TJ_GRACE = 90;         /* 蓄力宽限期：短点击/双击/5 连击绝不闪动 */
+  var TJ_CHEV = '<svg class="tj-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+  var tjTrigger = null;      /* 触发源按钮（#brandTitle 或 #cbarTitle） */
+  var tjSeq = 0;             /* 动效序号防快速开合竞态 */
+  var tjAnims = [];          /* 正在播的 WAAPI 动画 */
+  var tjHoldTimer = 0, tjGraceTimer = 0, tjBuildAnim = null;
+  var tjHold = null;         /* 蓄力期状态 {el, byTouch, id, x0, y0} */
+  var tjDrag = null;         /* 弹出后不松手连滑状态 {byTouch, id, x0, y0, moved, x, y} */
+  var tjHot = null;          /* 当前连滑高亮项 */
+  var tjScrollRaf = 0;       /* 超长菜单边缘自动滚 rAF */
+  var tjEatUntil = 0;        /* 吞掉长按松手后在标题上补发的合成 click */
+  var tjKeyOpened = false;   /* 是否键盘/右键打开（决定关闭后是否还原焦点） */
+  var tjOpenW = 0;
+  var tjScrollLocked = false, tjPrevOv = "", tjPrevPr = "";
+  var tjTouchY = 0;          /* 菜单打开后原生滚动防背景穿透 */
+
+  function tjBlocked(){
+    return tjOpen || dragOn || lswActive() || srOpen || selMode || sortOpen || titleReader.open ||
+           !mask.hidden || !syncMask.hidden || !menu.hidden || !dpMask.hidden || !gpMask.hidden ||
+           !gmMenu.hidden || !cfMask.hidden || !askMask.hidden || !mvMask.hidden || !cmMask.hidden ||
+           (scMask && !scMask.hidden) || (scCfMask && !scCfMask.hidden);
+  }
+  function tjHoldMs(){ return (PRESS_CFG && typeof PRESS_CFG.tjHold === "number") ? PRESS_CFG.tjHold : TJ_DEFAULT.tjHold; }
+  function tjResp(){ return (PRESS_CFG && typeof PRESS_CFG.tjResp === "number") ? PRESS_CFG.tjResp : TJ_DEFAULT.tjResp; }
+  function tjBounce(){ return (PRESS_CFG && typeof PRESS_CFG.tjBounce === "number") ? PRESS_CFG.tjBounce : TJ_DEFAULT.tjBounce; }
+
+  /* 0→1 弹簧采样（安全处理 bounce=0 的临界阻尼，避免 pressSpring 除零） */
+  function tjSpring(resp, bounce){
+    var z = Math.max(0.15, Math.min(1, 1 - bounce));
+    var w0 = 2 * Math.PI / Math.max(0.08, resp);
+    var step = 1 / 120, out = [];
+    for(var i = 0; i < 480; i++){
+      var t = i * step, u;
+      if(z < 0.999){
+        var wd = w0 * Math.sqrt(1 - z * z);
+        u = Math.exp(-z * w0 * t) * (Math.cos(wd * t) + (z * w0 / wd) * Math.sin(wd * t));
+      }else{
+        u = Math.exp(-w0 * t) * (1 + w0 * t);
+      }
+      out.push(1 - u);
+      if(t > 0.08 && Math.abs(u) < 0.002) break;
+    }
+    out[out.length - 1] = 1;
+    return {vals: out, ms: Math.round(Math.max(120, (out.length - 1) * step * 1000))};
+  }
+  function tjStopAnims(){
+    tjAnims.forEach(function(a){ try{ a.cancel(); }catch(_){} });
+    tjAnims = [];
+  }
+  function tjStopAutoScroll(){
+    if(tjScrollRaf){ cancelAnimationFrame(tjScrollRaf); tjScrollRaf = 0; }
+  }
+  function tjLockScroll(){
+    if(tjScrollLocked) return;
+    tjScrollLocked = true;
+    tjPrevOv = document.body.style.overflow;
+    tjPrevPr = document.body.style.paddingRight;
+    var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    document.body.style.overflow = "hidden";
+    if(sbw > 0){
+      var basePr = parseFloat(getComputedStyle(document.body).paddingRight) || 0;
+      document.body.style.paddingRight = (basePr + sbw) + "px";
+    }
+  }
+  function tjUnlockScroll(){
+    if(!tjScrollLocked) return;
+    tjScrollLocked = false;
+    document.body.style.overflow = tjPrevOv;
+    document.body.style.paddingRight = tjPrevPr;
+  }
+
+  /* 蓄力期取消与回弹 */
+  function tjCancelHold(springBack){
+    clearTimeout(tjHoldTimer); tjHoldTimer = 0;
+    clearTimeout(tjGraceTimer); tjGraceTimer = 0;
+    var h = tjHold; tjHold = null;
+    var a = tjBuildAnim; tjBuildAnim = null;
+    if(a){
+      var el = h && h.el;
+      try{ a.cancel(); }catch(_){}
+      if(springBack && el && el.animate && !pressReduce()){
+        try{
+          var rb = el.animate([{transform:"scale(.955)"}, {transform:"scale(1)"}], {duration:140, easing:"cubic-bezier(.2,.9,.3,1)"});
+          rb.onfinish = rb.oncancel = function(){ try{ rb.cancel(); }catch(_){} };
+        }catch(_){}
+      }
+    }
+  }
+
+  /* 检测当前视口顶部正在浏览哪个分组（仅主页生效） */
+  function tjDetectCurrent(dir){
+    if(odView || scView || arView || fvView || !dir.length) return -1;
+    var sy = window.pageYOffset || window.scrollY || 0;
+    if(sy <= 14) return 0;
+    var bar = document.getElementById("cbar");
+    var refY = (bar && bar.classList.contains("on") ? bar.offsetHeight : 0) + 36;
+    var best = -1, firstVis = -1;
+    for(var i = 0; i < dir.length; i++){
+      var d = dir[i], top = 0, bottom = 0, ok = false;
+      if(d.kind === "pin"){
+        var pel = board.querySelector(".pinned-sec");
+        if(pel){ var pr = pel.getBoundingClientRect(); top = pr.top; bottom = pr.bottom; ok = true; }
+      }else if(d.kind === "group"){
+        var gel = groupSecByName(d.name);
+        if(gel){ var gr = gel.getBoundingClientRect(); top = gr.top; bottom = gr.bottom; ok = true; }
+      }else{
+        /* 主页上未分组日程直接平铺在 .cards / .list 下（不能量外层容器，外层包着全部分组） */
+        var lcs = board.querySelectorAll(":scope > :is(.cards, .list) > [data-id]");
+        if(lcs.length){
+          top = lcs[0].getBoundingClientRect().top;
+          bottom = lcs[lcs.length - 1].getBoundingClientRect().bottom;
+          ok = true;
+        }
+      }
+      if(!ok) continue;
+      if(firstVis < 0 && bottom > refY) firstVis = i;
+      if(top <= refY + 32 && bottom > refY - 24) best = i;
+    }
+    return best >= 0 ? best : firstVis;
+  }
+
+  function tjSetHot(btn){
+    if(tjHot === btn) return;
+    if(tjHot) tjHot.classList.remove("is-hot");
+    tjHot = btn || null;
+    if(tjHot) tjHot.classList.add("is-hot");
+  }
+
+  function tjHitTest(x, y){
+    var mr = tjMenu.getBoundingClientRect();
+    if(x < mr.left - 18 || x > mr.right + 18 || y < mr.top - 6 || y > mr.bottom + 6) return null;
+    var items = tjMenu.querySelectorAll(".tj-item");
+    for(var i = 0; i < items.length; i++){
+      var r = items[i].getBoundingClientRect();
+      if(r.bottom < mr.top || r.top > mr.bottom) continue;
+      if(y >= r.top && y <= r.bottom) return items[i];
+    }
+    return null;
+  }
+
+  function tjAutoScrollStep(){
+    tjScrollRaf = 0;
+    if(!tjOpen || !tjDrag) return;
+    var maxS = tjMenu.scrollHeight - tjMenu.clientHeight;
+    if(maxS <= 2) return;
+    var mr = tjMenu.getBoundingClientRect();
+    var x = tjDrag.x, y = tjDrag.y;
+    if(x < mr.left - 24 || x > mr.right + 24) return;
+    var delta = 0;
+    if(y >= mr.top - 10 && y < mr.top + 30 && tjMenu.scrollTop > 0) delta = -4;
+    else if(y <= mr.bottom + 10 && y > mr.bottom - 30 && tjMenu.scrollTop < maxS) delta = 4;
+    if(!delta) return;
+    tjMenu.scrollTop = Math.max(0, Math.min(maxS, tjMenu.scrollTop + delta));
+    tjSetHot(tjHitTest(x, y));
+    tjScrollRaf = requestAnimationFrame(tjAutoScrollStep);
+  }
+
+  function tjBuildItems(){
+    tjMenu.innerHTML = "";
+    var dir = srDirectory();
+    var hasGroup = dir.some(function(d){ return d.kind === "group"; });
+    var curIdx = tjDetectCurrent(dir);
+
+    function addDirRow(d, isCur){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "tj-item" + (isCur ? " is-cur" : "");
+      b.setAttribute("role", "menuitem");
+      if(d.color) b.style.setProperty("--c", d.color);
+      var bar = document.createElement("span"); bar.className = "tj-bar"; b.appendChild(bar);
+      var nm = document.createElement("span"); nm.className = "tj-name"; nm.textContent = d.name; b.appendChild(nm);
+      if(isCur){
+        var dot = document.createElement("span"); dot.className = "tj-cur-dot"; dot.setAttribute("aria-hidden", "true"); b.appendChild(dot);
+      }
+      var cnt = document.createElement("span"); cnt.className = "tj-cnt"; cnt.textContent = String(d.count); b.appendChild(cnt);
+      b.insertAdjacentHTML("beforeend", TJ_CHEV);
+      b._tjAction = function(){ tjDoJump(d); };
+      b.addEventListener("click", function(e){ e.stopPropagation(); tjSelect(b); });
+      tjMenu.appendChild(b);
+    }
+
+    function addCreateRow(){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "tj-item is-act";
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("data-tj-act", "create");
+      b.innerHTML = '<span class="tj-act-ic" aria-hidden="true">＋</span><span class="tj-name">新建分组</span>' + TJ_CHEV;
+      b._tjAction = function(){ tjDoCreate(); };
+      b.addEventListener("click", function(e){ e.stopPropagation(); tjSelect(b); });
+      tjMenu.appendChild(b);
+    }
+
+    if(!hasGroup && dir.length <= 1){
+      /* 方案 ① 无分组兜底：轻提示 + 一键新建分组 */
+      var tip = document.createElement("p");
+      tip.className = "tj-empty-tip";
+      tip.textContent = "当前主页还没有分组";
+      tjMenu.appendChild(tip);
+      var sep = document.createElement("div"); sep.className = "tj-sep"; sep.setAttribute("role", "separator"); tjMenu.appendChild(sep);
+      addCreateRow();
+      return;
+    }
+
+    dir.forEach(function(d, idx){ addDirRow(d, idx === curIdx); });
+    if(!hasGroup){
+      var sep2 = document.createElement("div"); sep2.className = "tj-sep"; sep2.setAttribute("role", "separator"); tjMenu.appendChild(sep2);
+      addCreateRow();
+    }
+  }
+
+  function tjDoJump(d){
+    tjUnlockScroll();
+    tjClose(false, false);
+    srJump(d);
+  }
+  function tjDoCreate(){
+    /* 同步关闭并打开新建分组弹窗，保证 iOS 在同一用户手势内弹出键盘 */
+    tjClose(false, true);
+    srToMain(function(){
+      gpTarget = "";
+      openGroupSheet("create");
+    });
+  }
+  function tjSelect(btn){
+    if(!btn || typeof btn._tjAction !== "function") return;
+    var fn = btn._tjAction;
+    fn();
+  }
+
+  function tjOpenMenu(el, fromHold, byKeyOrCtx, holdInfo){
+    if(tjBlocked()) return;
+    tjCancelHold(false);
+    pressEnd(true);
+    lswClose(false);
+    /* 立刻掐断可能已挂起的下拉刷新（在页顶长按标题再顺手下滑选分组时绝不误触刷新） */
+    ptrPulling = false; ptrLocked = false; ptrReset(false);
+
+    tjOpen = true;
+    tjSeq++;
+    tjTrigger = el;
+    tjKeyOpened = !!byKeyOrCtx;
+    tjHot = null;
+    tjOpenW = window.innerWidth;
+    if(fromHold) tjEatUntil = Date.now() + 500;
+    if(tjTrigger) tjTrigger.setAttribute("aria-expanded", "true");
+
+    /* 读取原始标题排版与真实视口坐标（先确保蓄力动画已取消，拿到未缩放尺寸） */
+    var isBar = (el === cbarTitle);
+    var cs = getComputedStyle(el);
+    var tr = el.getBoundingClientRect();
+    var barTy = 0;
+    if(isBar){
+      var btf = getComputedStyle(document.getElementById("cbar")).transform;
+      if(btf && btf !== "none") try{ barTy = new DOMMatrixReadOnly(btf).m42; }catch(_){ barTy = 0; }
+    }
+
+    tjBuildItems();
+    tjAnchor.textContent = el.textContent;
+    tjAnchor.className = "tj-anchor" + (isBar ? " is-bar" : "");
+    tjAnchor.style.fontSize = cs.fontSize;
+    tjAnchor.style.fontWeight = cs.fontWeight;
+    tjAnchor.style.letterSpacing = cs.letterSpacing;
+    tjAnchor.style.lineHeight = isBar ? "1.2" : cs.lineHeight;
+
+    tjStopAnims();
+    tjBack.style.opacity = "";
+    tjAnchor.style.transform = ""; tjAnchor.style.opacity = "";
+    tjMenu.style.transform = ""; tjMenu.style.opacity = "";
+    tjMenu.scrollTop = 0;
+    tjLayer.style.pointerEvents = "";
+    tjLayer.hidden = false;
+
+    /* 按 visualViewport 精确夹紧胶囊与菜单位置，零左缘/右缘裁切 */
+    var vv = window.visualViewport;
+    var vw = (vv && vv.width) || document.documentElement.clientWidth || window.innerWidth;
+    var vh = (vv && vv.height) || window.innerHeight;
+    var ox = (vv && vv.offsetLeft) || 0;
+    var oy = (vv && vv.offsetTop) || 0;
+    var padX = isBar ? 13 : 16;
+    var textLeft = isBar ? (tr.left + 6) : tr.left;
+    var aw = tjAnchor.offsetWidth || 140;
+    var ah = tjAnchor.offsetHeight || 48;
+    var cloneLeft = Math.max(ox + 8, Math.min(Math.round(textLeft - padX), Math.round(ox + vw - aw - 8)));
+    var cloneTop = Math.max(oy + 8, Math.round((tr.top - barTy) + (tr.height - ah) / 2));
+    tjAnchor.style.left = cloneLeft + "px";
+    tjAnchor.style.top = cloneTop + "px";
+
+    var menuW = tjMenu.offsetWidth || Math.min(252, vw - 24);
+    var menuLeft = Math.max(ox + 12, Math.min(cloneLeft, Math.round(ox + vw - menuW - 12)));
+    var menuTop = cloneTop + ah + 10;
+    var maxH = Math.max(140, Math.floor(oy + vh - menuTop - 16));
+    tjMenu.style.left = menuLeft + "px";
+    tjMenu.style.top = menuTop + "px";
+    tjMenu.style.maxHeight = maxH + "px";
+    var orgX = Math.round(Math.max(18, Math.min(menuW - 18, (cloneLeft + Math.min(aw, 120) / 2) - menuLeft)));
+    tjMenu.style.transformOrigin = orgX + "px 0px";
+
+    el.classList.add("tj-hidden");
+    tjLockScroll();
+
+    if(fromHold && holdInfo){
+      tjDrag = {byTouch: holdInfo.byTouch, id: holdInfo.id, x0: holdInfo.x0, y0: holdInfo.y0, moved: false, x: holdInfo.x0, y: holdInfo.y0};
+    }else{
+      tjDrag = null;
+    }
+
+    if(fromHold && navigator.vibrate){ try{ navigator.vibrate(10); }catch(_){} }
+
+    /* 动效：优先用合成层 WAAPI 弹簧；减弱动态效果仅淡入 */
+    var reduce = pressReduce();
+    if(!reduce && tjMenu.animate){
+      var resp = tjResp(), bounce = tjBounce();
+      var aBack = tjBack.animate([{opacity: 0}, {opacity: 1}], {duration: 200, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards"});
+      var spA = tjSpring(resp * 0.88, Math.min(0.45, bounce + 0.08));
+      var aAnc = tjAnchor.animate(spA.vals.map(function(p, i){
+        var s = 0.94 + 0.06 * p;
+        var y = (1 - p) * 2;
+        return {offset: i / (spA.vals.length - 1), transform: "translate3d(0," + y.toFixed(2) + "px,0) scale(" + s.toFixed(4) + ")"};
+      }), {duration: spA.ms, easing: "linear", fill: "forwards"});
+      var spM = tjSpring(resp, bounce);
+      var aMen = tjMenu.animate(spM.vals.map(function(p, i){
+        var s = 0.84 + 0.16 * p;
+        var y = (1 - p) * -10;
+        var op = Math.min(1, Math.max(0, p * 2.2));
+        return {offset: i / (spM.vals.length - 1), transform: "translate3d(0," + y.toFixed(2) + "px,0) scale(" + s.toFixed(4) + ")", opacity: op.toFixed(3)};
+      }), {duration: spM.ms, easing: "linear", fill: "forwards"});
+      tjAnims = [aBack, aAnc, aMen];
+      var seq = tjSeq;
+      aMen.onfinish = function(){
+        if(tjSeq !== seq || !tjOpen) return;
+        tjBack.style.opacity = "1";
+        tjAnchor.style.transform = "";
+        tjMenu.style.transform = ""; tjMenu.style.opacity = "1";
+        tjStopAnims();
+      };
+    }else{
+      tjBack.style.opacity = "1";
+      tjMenu.style.opacity = "1";
+      if(tjLayer.animate){
+        var aFade = tjLayer.animate([{opacity: 0}, {opacity: 1}], {duration: 120, easing: "ease-out"});
+        tjAnims = [aFade];
+      }
+    }
+
+    if(tjKeyOpened){
+      var first = tjMenu.querySelector(".tj-item.is-cur") || tjMenu.querySelector(".tj-item");
+      if(first) try{ first.focus({preventScroll: true}); }catch(_){}
+    }
+  }
+
+  tjClose = function(restoreFocus, instant){
+    if(!tjOpen) return;
+    tjOpen = false;
+    tjSeq++;
+    var seq = tjSeq;
+    var trg = tjTrigger;
+    var keyBack = restoreFocus && tjKeyOpened;
+    tjTrigger = null;
+    tjDrag = null;
+    tjSetHot(null);
+    tjStopAutoScroll();
+    tjStopAnims();
+    if(trg) trg.setAttribute("aria-expanded", "false");
+
+    function finish(){
+      if(tjSeq !== seq) return;
+      tjLayer.hidden = true;
+      tjLayer.style.pointerEvents = "";
+      tjBack.style.opacity = "";
+      tjAnchor.style.transform = ""; tjAnchor.style.opacity = "";
+      tjMenu.style.transform = ""; tjMenu.style.opacity = "";
+      if(trg) trg.classList.remove("tj-hidden");
+      tjUnlockScroll();
+      if(keyBack && trg && trg.isConnected){
+        try{ trg.focus({preventScroll: true}); }catch(_){}
+      }
+    }
+
+    if(instant || pressReduce() || !tjMenu.animate){
+      finish();
+      return;
+    }
+    tjLayer.style.pointerEvents = "none";
+    var aBack = tjBack.animate([{opacity: 1}, {opacity: 0}], {duration: 160, easing: "ease-out", fill: "forwards"});
+    var aAnc = tjAnchor.animate([{transform: "scale(1)", opacity: 1}, {transform: "scale(.96)", opacity: 0}], {duration: 150, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards"});
+    var aMen = tjMenu.animate([{transform: "translate3d(0,0,0) scale(1)", opacity: 1}, {transform: "translate3d(0,-6px,0) scale(.9)", opacity: 0}], {duration: 160, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards"});
+    tjAnims = [aBack, aAnc, aMen];
+    aMen.onfinish = aMen.oncancel = finish;
+  };
+
+  function tjStartHold(el, byTouch, id, x0, y0){
+    if(tjBlocked()) return;
+    if(el === cbarTitle && !document.getElementById("cbar").classList.contains("on")) return;
+    tjCancelHold(false);
+    var holdMs = tjHoldMs();
+    var info = {el: el, byTouch: byTouch, id: id, x0: x0, y0: y0};
+    tjHold = info;
+
+    tjGraceTimer = setTimeout(function(){
+      if(tjHold !== info) return;
+      if(!pressReduce() && el.animate){
+        try{
+          tjBuildAnim = el.animate([{transform: "scale(1)"}, {transform: "scale(.945)"}],
+            {duration: Math.max(110, holdMs - TJ_GRACE), easing: "cubic-bezier(.25,.1,.25,1)", fill: "forwards"});
+        }catch(_){}
+      }
+    }, TJ_GRACE);
+
+    tjHoldTimer = setTimeout(function(){
+      if(tjHold !== info) return;
+      tjOpenMenu(el, true, false, info);
+    }, holdMs);
+  }
+
+  function tjTrackMove(x, y){
+    if(!tjDrag) return;
+    tjDrag.x = x; tjDrag.y = y;
+    if(!tjDrag.moved && Math.hypot(x - tjDrag.x0, y - tjDrag.y0) > 14) tjDrag.moved = true;
+    tjSetHot(tjHitTest(x, y));
+    if(!tjScrollRaf && tjMenu.scrollHeight > tjMenu.clientHeight + 2){
+      var mr = tjMenu.getBoundingClientRect();
+      if((y < mr.top + 30 && tjMenu.scrollTop > 0) || (y > mr.bottom - 30 && tjMenu.scrollTop + tjMenu.clientHeight < tjMenu.scrollHeight)){
+        tjScrollRaf = requestAnimationFrame(tjAutoScrollStep);
+      }
+    }
+  }
+
+  function tjEndDrag(cancel){
+    if(!tjDrag) return;
+    var d = tjDrag, hot = tjHot;
+    tjDrag = null;
+    tjStopAutoScroll();
+    /* 仅在原地松手时浏览器才会对原标题补发一次合成 click；已滑离标题时只给极短防抖窗 */
+    tjEatUntil = Date.now() + (d.moved ? 120 : 360);
+    if(cancel){ tjSetHot(null); return; }
+    if(hot){
+      tjSetHot(null);
+      tjSelect(hot);
+    }else if(d.moved){
+      /* 滑离菜单区松手＝放弃 */
+      tjClose(false, false);
+    }
+    /* 原地松手（!hot && !d.moved）：保持菜单打开，等待用户轻点某一项 */
+  }
+
+  function tjFindTouch(list, id){
+    for(var i = 0; i < list.length; i++){ if(list[i].identifier === id) return list[i]; }
+    return null;
+  }
+
+  /* 触屏路径（touchstart/move/end/cancel，规避 iOS 滚动前发 pointercancel） */
+  function onTitleTouchStart(e){
+    if(e.touches.length !== 1) return;
+    tjEatUntil = 0;
+    var t = e.touches[0];
+    tjStartHold(e.currentTarget, true, t.identifier, t.clientX, t.clientY);
+  }
+  /* 鼠标 / 手写笔路径（左键长按） */
+  function onTitlePointerDown(e){
+    if(e.pointerType === "touch") return;
+    if(e.pointerType === "mouse" && e.button !== 0) return;
+    tjEatUntil = 0;
+    tjStartHold(e.currentTarget, false, e.pointerId, e.clientX, e.clientY);
+  }
+  /* 键盘快捷键（Shift+F10 / ContextMenu / Alt+ArrowDown） */
+  function onTitleKeyDown(e){
+    if(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10") || (e.altKey && e.key === "ArrowDown")){
+      e.preventDefault();
+      tjOpenMenu(e.currentTarget, false, true, null);
+    }
+  }
+
+  [brandTitle, cbarTitle].forEach(function(el){
+    if(!el) return;
+    el.addEventListener("touchstart", onTitleTouchStart, {passive: true});
+    el.addEventListener("pointerdown", onTitlePointerDown);
+    el.addEventListener("keydown", onTitleKeyDown);
+  });
+
+  /* 触屏全局跟踪：蓄力期防滑误触 + 弹出后一指到底 + 菜单开着时背景锁滚 */
+  document.addEventListener("touchstart", function(e){
+    if(tjOpen && !tjDrag && e.touches[0]) tjTouchY = e.touches[0].clientY;
+  }, {capture: true, passive: true});
+
+  document.addEventListener("touchmove", function(e){
+    if(tjHold && tjHold.byTouch){
+      var th = tjFindTouch(e.touches, tjHold.id);
+      if(!th || Math.hypot(th.clientX - tjHold.x0, th.clientY - tjHold.y0) > TJ_SLOP) tjCancelHold(true);
+      return;
+    }
+    if(tjOpen && tjDrag && tjDrag.byTouch){
+      var td = tjFindTouch(e.touches, tjDrag.id);
+      if(!td) return;
+      if(e.cancelable) e.preventDefault();
+      tjTrackMove(td.clientX, td.clientY);
+      return;
+    }
+    if(tjOpen && !tjDrag && e.touches[0]){
+      /* 菜单停驻等待点选期间：只允许超长菜单内部在可滚方向滑动，彻底挡住背景穿透 */
+      var t = e.touches[0];
+      var inMenu = tjMenu.contains(e.target) && tjMenu.scrollHeight > tjMenu.clientHeight + 1;
+      if(!inMenu){ if(e.cancelable) e.preventDefault(); return; }
+      var dy = t.clientY - tjTouchY;
+      tjTouchY = t.clientY;
+      if(dy < 0 && tjMenu.scrollTop + tjMenu.clientHeight < tjMenu.scrollHeight - 1) return;
+      if(dy > 0 && tjMenu.scrollTop > 0) return;
+      if(e.cancelable) e.preventDefault();
+    }
+  }, {capture: true, passive: false});
+
+  document.addEventListener("touchend", function(e){
+    if(tjHold && tjHold.byTouch && tjFindTouch(e.changedTouches, tjHold.id)){ tjCancelHold(true); return; }
+    if(tjOpen && tjDrag && tjDrag.byTouch && tjFindTouch(e.changedTouches, tjDrag.id)) tjEndDrag(false);
+  }, {capture: true, passive: true});
+
+  document.addEventListener("touchcancel", function(e){
+    if(tjHold && tjHold.byTouch && tjFindTouch(e.changedTouches, tjHold.id)){ tjCancelHold(true); return; }
+    if(tjOpen && tjDrag && tjDrag.byTouch && tjFindTouch(e.changedTouches, tjDrag.id)) tjEndDrag(true);
+  }, {capture: true, passive: true});
+
+  /* 鼠标 / 手写笔全局跟踪 */
+  document.addEventListener("pointermove", function(e){
+    if(e.pointerType === "touch") return;
+    if(tjHold && !tjHold.byTouch && e.pointerId === tjHold.id){
+      if(Math.hypot(e.clientX - tjHold.x0, e.clientY - tjHold.y0) > TJ_SLOP) tjCancelHold(true);
+      return;
+    }
+    if(tjOpen && tjDrag && !tjDrag.byTouch && e.pointerId === tjDrag.id){
+      tjTrackMove(e.clientX, e.clientY);
+    }
+  }, true);
+
+  document.addEventListener("pointerup", function(e){
+    if(e.pointerType === "touch") return;
+    if(tjHold && !tjHold.byTouch && e.pointerId === tjHold.id){ tjCancelHold(true); return; }
+    if(tjOpen && tjDrag && !tjDrag.byTouch && e.pointerId === tjDrag.id) tjEndDrag(false);
+  }, true);
+
+  document.addEventListener("pointercancel", function(e){
+    if(e.pointerType === "touch") return;
+    if(tjHold && !tjHold.byTouch && e.pointerId === tjHold.id){ tjCancelHold(true); return; }
+    if(tjOpen && tjDrag && !tjDrag.byTouch && e.pointerId === tjDrag.id) tjEndDrag(true);
+  }, true);
+
+  /* window 捕获阶段拦截长按后的幽灵 click：早于 document 捕获阶段的 TunePanel 5 连击与 onTitleClick；
+     仅限标题与浮起胶囊本身，吃掉一次即清零，绝不误伤用户松手后紧接着点菜单项或再点标题 */
+  window.addEventListener("click", function(e){
+    if(Date.now() >= tjEatUntil) return;
+    var t = e.target;
+    if(t && t.closest && t.closest("#brandTitle, #cbarTitle, .brand h1, #tjAnchor")){
+      tjEatUntil = 0;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+    }
+  }, true);
+
+  /* 右键标题直接弹出（桌面端），并拦掉移动端长按标题弹出系统右键菜单 */
+  document.addEventListener("contextmenu", function(e){
+    if(tjOpen){ e.preventDefault(); tjClose(false, false); return; }
+    var el = e.target && e.target.closest && e.target.closest("#brandTitle, #cbarTitle");
+    if(!el) return;
+    e.preventDefault();
+    if(!cmLastPtr || cmLastPtr === "mouse") tjOpenMenu(el, false, true, null);
+  }, true);
+
+  tjBack.addEventListener("click", function(){ tjClose(false, false); });
+  tjAnchor.addEventListener("click", function(){
+    if(Date.now() < tjEatUntil) return;
+    tjClose(false, false);
+  });
+
+  /* 菜单键盘导航 */
+  tjMenu.addEventListener("keydown", function(e){
+    var bs = [].slice.call(tjMenu.querySelectorAll(".tj-item"));
+    if(!bs.length) return;
+    var i = bs.indexOf(document.activeElement);
+    if(e.key === "ArrowDown"){ e.preventDefault(); bs[(i + 1) % bs.length].focus({preventScroll: true}); }
+    else if(e.key === "ArrowUp"){ e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus({preventScroll: true}); }
+    else if(e.key === "Home"){ e.preventDefault(); bs[0].focus({preventScroll: true}); }
+    else if(e.key === "End"){ e.preventDefault(); bs[bs.length - 1].focus({preventScroll: true}); }
+    else if(e.key === "Tab"){ tjClose(false, false); }
+  });
+
+  window.addEventListener("orientationchange", function(){ if(tjOpen) tjClose(false, true); });
+  window.addEventListener("resize", function(){
+    if(tjOpen && Math.abs(window.innerWidth - tjOpenW) > 40) tjClose(false, true);
+  });
+})();
 
 /* ================= 批量整理（2026-10-18） =================
    用户：选中几张卡片一起分组、删除、移出 / 换分组。照 iOS 邮件的「编辑」模式：顶上 全选 / 已选择 N 项 / 完成，底下一排操作。
