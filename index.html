@@ -689,14 +689,19 @@ body.sc-mode .toolbar, body.sc-mode #odBar, body.sc-mode #odHead, body.sc-mode #
    renderNow() 按日程的排列标记带分隔线的分组，横滑插入或移除操作按钮时不影响这段高度。
    只在「分组 → 没分组的卡」之间画：分组接分组有标题分隔，不需要；置顶区、归档区、只看已过期不加 */
 /* 2026-10-18 用户嫌 1px 淡线「太不明显」，从对比图 A 加粗加深 / B 线中写字 / C 分组色收尾线 里选了 B：
-   线中间写「以下未分组」，两边各一段线（两层渐变各画半边，中间让出文字的宽度）。高 16px，总占位和原来差不多 */
-#board > .cards > .group.has-loose-divider::after{
+   线中间写「以下未分组」，两边各一段线（两层渐变各画半边，中间让出文字的宽度）。高 16px，总占位和原来差不多；
+   2026-11-29 列表视图补齐同款「以下未分组」分隔线：列表组框和未分组行各有 10px box-shadow 外扩，
+   margin-top 30px（空分组无外扩用 20px）、margin-bottom 6px（+ 24px gap − 10px 上扩），上下视觉留白严格对称 20px */
+#board > .cards > .group.has-loose-divider::after,
+#board > .list > .group.has-loose-divider::after{
   content:"以下未分组";display:flex;align-items:center;justify-content:center;height:16px;margin:22px 6px 4px;pointer-events:none;
   font-size:13px;font-weight:700;line-height:1;letter-spacing:.5px;color:var(--text-2);
   --sep:color-mix(in srgb, var(--text-3) 70%, transparent);
   background:linear-gradient(var(--sep),var(--sep)) left center/calc(50% - 46px) 1px no-repeat,
              linear-gradient(var(--sep),var(--sep)) right center/calc(50% - 46px) 1px no-repeat;
-}/* 贴着页面顶部 / 贴着列表盒子顶边的那一组不需要额外空隙（紧跟在置顶区后面的仍然要留） */
+}
+#board > .list > .group.has-loose-divider::after{margin:30px -4px 6px}
+#board > .list > .group.group-empty.has-loose-divider::after{margin-top:20px}/* 贴着页面顶部 / 贴着列表盒子顶边的那一组不需要额外空隙（紧跟在置顶区后面的仍然要留） */
 #board > .group:first-child, #board > .cards:first-child > .group:first-child, #board > .list > .group:first-child{padding-top:0}
 .group-head{
   display:flex;align-items:center;gap:6px;width:100%;
@@ -3149,7 +3154,7 @@ function renderNow(){
     if(g.empty){ box.appendChild(emptyGroupEl(g)); return; }
     if(!g.name){                                  /* 没分组的直接平铺 */
       var previous = box.lastElementChild;
-      if(isCard && previous && previous.classList.contains("group")) previous.classList.add("has-loose-divider");
+      if(previous && previous.classList.contains("group")) previous.classList.add("has-loose-divider");
       box.appendChild(make(g.items[0]));
       return;
     }
