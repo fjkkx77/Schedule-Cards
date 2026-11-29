@@ -149,7 +149,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
   flex:0 1 auto;margin-right:auto;min-width:0;max-width:100%;
   height:44px;line-height:44px;padding:0 6px;margin-left:-6px;border:0;border-radius:10px;background:transparent;
   overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:700;color:var(--text);white-space:nowrap;text-align:left;
-  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
 }
 .cbar-t:active,.cbar-t.is-press,.brand-t:active,.brand-t.is-press{opacity:.55;transition:none}
 .cbar-t.tj-hidden,.brand-t.tj-hidden{opacity:0 !important;pointer-events:none !important;transition:none}
@@ -201,7 +201,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
   padding:0;border:0;border-radius:10px;background:transparent;
   color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;text-align:left;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
 }
 /* 2026-10-18 右上角多了搜索按钮（用户选的「丙」），一行四个 44px 按钮。360 以下放不下 28px 的标题：
    列间距收到 6、标题按剩下的宽度算（「日程卡片」四个字，(屏宽 − 两侧 28 − 四个按钮和间距 200) ÷ 4，320 宽约 23px）。375 起跟以前一样 */
@@ -1511,17 +1511,17 @@ body.sel-mode .row .row-main{padding-left:48px}
    长按大标题（#brandTitle）或吸顶小栏标题（#cbarTitle）浮起成液态玻璃胶囊并弹出同材质分组菜单，
    支持「按住→浮起→不松手直滑选组→松手即跳」与「松手后再点选」，桌面端亦支持鼠标长按/右键标题。 */
 .tj-layer{
-  position:fixed;inset:0;z-index:48;
+  position:fixed;inset:0;z-index:48;touch-action:none;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
 }
 .tj-back{
-  position:fixed;inset:0;z-index:1;
+  position:fixed;inset:0;z-index:1;touch-action:none;
   background:rgba(16,22,34,.16);
   -webkit-backdrop-filter:blur(8px) saturate(1.18);backdrop-filter:blur(8px) saturate(1.18);
   opacity:0;
 }
 .tj-anchor{
-  position:fixed;z-index:2;
+  position:fixed;z-index:2;touch-action:none;
   display:inline-flex;align-items:center;
   max-width:calc(100vw - 16px);
   padding:8px 16px;border-radius:20px;
@@ -1534,7 +1534,7 @@ body.sel-mode .row .row-main{padding-left:48px}
 }
 .tj-anchor.is-bar{padding:6px 13px;border-radius:15px}
 .tj-menu{
-  position:fixed;z-index:3;
+  position:fixed;z-index:3;touch-action:none;
   width:min(252px,calc(100vw - 24px));
   padding:6px;border-radius:22px;
   border:1px solid rgba(255,255,255,.78);
@@ -1544,6 +1544,12 @@ body.sel-mode .row .row-main{padding-left:48px}
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   scrollbar-width:thin;scrollbar-color:var(--text-3) transparent;
   transform-origin:24px 0;will-change:transform,opacity;
+}
+.tj-menu.is-scrollable{touch-action:pan-y}
+/* iOS 18+ Safari 原生 switch 触感桥接：保持在活跃布局树内（不能 display:none），定在视口左上角 1px 防滚动跳动 */
+.tj-haptic{
+  position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;
+  opacity:0;pointer-events:none;overflow:hidden;
 }
 .tj-item{
   display:flex;align-items:center;gap:10px;width:100%;
@@ -1780,6 +1786,8 @@ body.sel-mode .row .row-main{padding-left:48px}
   <button type="button" class="tj-anchor" id="tjAnchor" tabindex="-1" aria-hidden="true"></button>
   <div class="tj-menu" id="tjMenu" role="menu" aria-label="跳到分组"></div>
 </div>
+<!-- iOS 18+ Safari 原生开关触感引擎桥接（不可 display:none，否则 WebKit 不触发 Taptic Engine） -->
+<span class="tj-haptic" aria-hidden="true"><input type="checkbox" id="tjHapticIn" switch tabindex="-1"><label for="tjHapticIn" id="tjHapticLbl"></label></span>
 
 <!-- 分组管理：⋯ 菜单 + 重命名/删除弹窗 -->
 <div class="menu-mask" id="gmMask" hidden></div>
@@ -8348,8 +8356,30 @@ var tjOpen = false, tjClose = function(){};
   var tjEatUntil = 0;        /* 吞掉长按松手后在标题上补发的合成 click */
   var tjKeyOpened = false;   /* 是否键盘/右键打开（决定关闭后是否还原焦点） */
   var tjOpenW = 0;
-  var tjScrollLocked = false, tjPrevOv = "", tjPrevPr = "";
+  var tjScrollLocked = false, tjPrevOv = "", tjPrevPr = "", tjPrevHtmlOv = "", tjPrevHtmlOb = "", tjLockY = 0;
   var tjTouchY = 0;          /* 菜单打开后原生滚动防背景穿透 */
+
+  /* 触感反馈：安卓走 Vibration API；iOS 18+ Safari 走原生 <input type="checkbox" switch> 触发 Taptic Engine */
+  var tjHapticIn = document.getElementById("tjHapticIn");
+  var tjHapticLbl = document.getElementById("tjHapticLbl");
+  var tjIsIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var tjLastHaptic = 0;
+  [tjHapticIn, tjHapticLbl].forEach(function(n){
+    if(!n) return;
+    n.addEventListener("click", function(e){ e.stopPropagation(); });
+    n.addEventListener("change", function(e){ e.stopPropagation(); });
+  });
+  function tjHaptic(ms){
+    var now = performance.now();
+    if(now - tjLastHaptic < 24) return;
+    tjLastHaptic = now;
+    if(navigator.vibrate){ try{ navigator.vibrate(ms || 10); }catch(_){} return; }
+    if(tjIsIOS && tjHapticLbl){ try{ tjHapticLbl.click(); }catch(_){} }
+  }
+  function tjSyncScrollable(){
+    tjMenu.classList.toggle("is-scrollable", !tjDrag && tjMenu.scrollHeight > tjMenu.clientHeight + 1);
+  }
 
   function tjBlocked(){
     return tjOpen || dragOn || lswActive() || srOpen || selMode || sortOpen || titleReader.open ||
@@ -8390,9 +8420,15 @@ var tjOpen = false, tjClose = function(){};
   function tjLockScroll(){
     if(tjScrollLocked) return;
     tjScrollLocked = true;
+    var rootEl = document.documentElement;
+    tjLockY = window.pageYOffset || window.scrollY || 0;
     tjPrevOv = document.body.style.overflow;
     tjPrevPr = document.body.style.paddingRight;
-    var sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    tjPrevHtmlOv = rootEl.style.overflow;
+    tjPrevHtmlOb = rootEl.style.overscrollBehavior;
+    var sbw = Math.max(0, window.innerWidth - rootEl.clientWidth);
+    rootEl.style.overflow = "hidden";
+    rootEl.style.overscrollBehavior = "none";
     document.body.style.overflow = "hidden";
     if(sbw > 0){
       var basePr = parseFloat(getComputedStyle(document.body).paddingRight) || 0;
@@ -8402,6 +8438,9 @@ var tjOpen = false, tjClose = function(){};
   function tjUnlockScroll(){
     if(!tjScrollLocked) return;
     tjScrollLocked = false;
+    var rootEl = document.documentElement;
+    rootEl.style.overflow = tjPrevHtmlOv;
+    rootEl.style.overscrollBehavior = tjPrevHtmlOb;
     document.body.style.overflow = tjPrevOv;
     document.body.style.paddingRight = tjPrevPr;
   }
@@ -8460,7 +8499,10 @@ var tjOpen = false, tjClose = function(){};
     if(tjHot === btn) return;
     if(tjHot) tjHot.classList.remove("is-hot");
     tjHot = btn || null;
-    if(tjHot) tjHot.classList.add("is-hot");
+    if(tjHot){
+      tjHot.classList.add("is-hot");
+      if(tjOpen && tjDrag) tjHaptic(6);     /* 一指到底滑过每一行分组时给轻触感刻度 */
+    }
   }
 
   function tjHitTest(x, y){
@@ -8561,6 +8603,7 @@ var tjOpen = false, tjClose = function(){};
   }
   function tjSelect(btn){
     if(!btn || typeof btn._tjAction !== "function") return;
+    tjHaptic(10);
     var fn = btn._tjAction;
     fn();
   }
@@ -8641,8 +8684,9 @@ var tjOpen = false, tjClose = function(){};
     }else{
       tjDrag = null;
     }
+    tjSyncScrollable();
 
-    if(fromHold && navigator.vibrate){ try{ navigator.vibrate(10); }catch(_){} }
+    if(fromHold) tjHaptic(12);
 
     /* 动效：优先用合成层 WAAPI 弹簧；减弱动态效果仅淡入 */
     var reduce = pressReduce();
@@ -8777,8 +8821,10 @@ var tjOpen = false, tjClose = function(){};
     }else if(d.moved){
       /* 滑离菜单区松手＝放弃 */
       tjClose(false, false);
+    }else{
+      /* 原地松手（!hot && !d.moved）：保持菜单打开；若分组较多则放开菜单内部竖向滚动 */
+      tjSyncScrollable();
     }
-    /* 原地松手（!hot && !d.moved）：保持菜单打开，等待用户轻点某一项 */
   }
 
   function tjFindTouch(list, id){
@@ -8823,20 +8869,26 @@ var tjOpen = false, tjClose = function(){};
   document.addEventListener("touchmove", function(e){
     if(tjHold && tjHold.byTouch){
       var th = tjFindTouch(e.touches, tjHold.id);
-      if(!th || Math.hypot(th.clientX - tjHold.x0, th.clientY - tjHold.y0) > TJ_SLOP) tjCancelHold(true);
+      if(!th || Math.hypot(th.clientX - tjHold.x0, th.clientY - tjHold.y0) > TJ_SLOP){
+        tjCancelHold(true);
+      }else if(e.cancelable){
+        /* 蓄力期内拦截微抖动：防止 iOS Safari 提前把本次触摸判成主界面原生滚动，导致弹出后 e.cancelable=false 穿透 */
+        e.preventDefault();
+      }
       return;
     }
     if(tjOpen && tjDrag && tjDrag.byTouch){
       var td = tjFindTouch(e.touches, tjDrag.id);
       if(!td) return;
       if(e.cancelable) e.preventDefault();
+      e.stopPropagation();
       tjTrackMove(td.clientX, td.clientY);
       return;
     }
     if(tjOpen && !tjDrag && e.touches[0]){
       /* 菜单停驻等待点选期间：只允许超长菜单内部在可滚方向滑动，彻底挡住背景穿透 */
       var t = e.touches[0];
-      var inMenu = tjMenu.contains(e.target) && tjMenu.scrollHeight > tjMenu.clientHeight + 1;
+      var inMenu = tjMenu.classList.contains("is-scrollable") && tjMenu.contains(e.target);
       if(!inMenu){ if(e.cancelable) e.preventDefault(); return; }
       var dy = t.clientY - tjTouchY;
       tjTouchY = t.clientY;
@@ -8845,6 +8897,13 @@ var tjOpen = false, tjClose = function(){};
       if(e.cancelable) e.preventDefault();
     }
   }, {capture: true, passive: false});
+
+  /* 兜底钉死背景滚动位置：即使 iOS 惯性余波试图带偏主界面，也立即钉回锁滚前位置 */
+  window.addEventListener("scroll", function(){
+    if(tjOpen && Math.abs((window.pageYOffset || window.scrollY || 0) - tjLockY) > 0.5){
+      window.scrollTo(0, tjLockY);
+    }
+  }, {passive: true});
 
   document.addEventListener("touchend", function(e){
     if(tjHold && tjHold.byTouch && tjFindTouch(e.changedTouches, tjHold.id)){ tjCancelHold(true); return; }
