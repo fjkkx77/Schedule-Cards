@@ -539,10 +539,10 @@ body.ar-mode .toolbar, body.ar-mode .fab, body.ar-mode #odBar{display:none}
 .ar-cap{margin:-6px 6px 12px;font-size:13px;color:var(--text-2);font-weight:600}
 .ar-sec + .ar-sec{margin-top:14px}
 .ar-sec > .group-head{margin-bottom:10px}
-/* ---- 筛选（2026-10-21） ----
+/* ---- 筛选（2026-10-21；2026-11-30 正数补充 3/7/15/30 天内及自定义） ----
    标题行同归档区（不要色条、标题 20px、「完成」钉在小栏下）；下面两层条件：
-   ① 倒数到期 / 正数 两段；② 倒数时再选几天内：五格等宽排满一行，上面是名字、下面是数量
-   （同一日轨道「全部 N / 一级 N」的意思；名字和数量竖着排，是为了 320 宽也放得下五格） */
+   ① 倒数到期 / 正数 两段；② 倒数五格等宽排满一行，正数六格（含「全部」）分 3×2 两行排布，上面是名字、下面是数量
+   （同一日轨道「全部 N / 一级 N」的意思；名字和数量竖着排，是为了 320 宽也放得下） */
 body.fv-mode .toolbar, body.fv-mode .fab, body.fv-mode #odBar{display:none}
 .fv-ctl{margin:0 2px 12px}
 .seg.fv-tabs{margin-bottom:10px}
@@ -550,6 +550,7 @@ body.fv-mode .toolbar, body.fv-mode .fab, body.fv-mode #odBar{display:none}
 .fv-tabs em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--text-3);margin-left:2px}
 .fv-tabs button[aria-pressed="true"] em{color:var(--text-2)}
 .fv-chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.fv-chips.fv-chips-up{grid-template-columns:repeat(3,minmax(0,1fr))}
 .fv-chips button{min-height:56px;min-width:0;padding:6px 2px;border:0;border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm);
   color:var(--text-2);font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation}
 .fv-chips b{font-size:13px;font-weight:600;white-space:nowrap}
@@ -1728,10 +1729,18 @@ body.sel-mode .row .row-main{padding-left:48px}
       <button type="button" data-r="30" aria-pressed="false"><b>30 天内</b><em>0</em></button>
       <button type="button" data-r="c" aria-pressed="false"><b>自定义</b><em>—</em></button>
     </div>
+    <div class="fv-chips fv-chips-up" id="fvUpChips" role="group" aria-label="已累计多少天内" hidden>
+      <button type="button" data-r="all" aria-pressed="true"><b>全部</b><em>0</em></button>
+      <button type="button" data-r="3" aria-pressed="false"><b>3 天内</b><em>0</em></button>
+      <button type="button" data-r="7" aria-pressed="false"><b>7 天内</b><em>0</em></button>
+      <button type="button" data-r="15" aria-pressed="false"><b>15 天内</b><em>0</em></button>
+      <button type="button" data-r="30" aria-pressed="false"><b>30 天内</b><em>0</em></button>
+      <button type="button" data-r="c" aria-pressed="false"><b>自定义</b><em>—</em></button>
+    </div>
     <label class="fv-custom" id="fvCustom" hidden>
-      <span>到期天数在</span>
+      <span id="fvCustomPre">到期天数在</span>
       <input id="fvDays" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" enterkeyhint="done" placeholder="天数" aria-label="自定义天数">
-      <span>天以内（含今天）</span>
+      <span id="fvCustomSuf">天以内（含今天）</span>
     </label>
     <p class="ar-cap fv-cap" id="fvCap"></p>
   </div>
@@ -2893,24 +2902,29 @@ function renderArchive(isCard){
   secs.forEach(function(s){ board.appendChild(arSection(s.title, "var(--lsw-arc-fg)", s.items, make, isCard)); });
 }
 
-/* ---- 筛选（2026-10-21） ----
+/* ---- 筛选（2026-10-21；2026-11-30 正数补充 3/7/15/30 天内及自定义） ----
    工具条「筛选」进来，主页换成筛选结果（同「只看已过期」：不是弹窗，卡片照常点开编辑、左滑归档 / 删除，不能拖）。两类：
    · 倒数到期：今天 / 3 天内 / 7 天内 / 30 天内 / 自定义 N 天内。**按卡片上显示的那个数算**——卡片写「3 天」就在「3 天内」里，
      「不含到期当天」的卡也一样（它显示的数本来就少 1）；「就是今天 / 今天到期 / 最后一天」算 0 天。都含今天。
      只算倒数中的（numInfo 的 left / dueToday），自动模式还没到日子的也算；已过期的不算（有「只看已过期」管）
-   · 正数：卡片上是正数的（numInfo 的 mode 为 up，含自动模式过了日子转正数的、还没开始的），累计最久的在上面
-   这些都是用户 2026-10-21 定的。看的是 boardEvents：归档的、短期倒计时不算。
-   2026-11-29 用户指定：每次进入筛选界面默认选中「倒数到期 → 3 天内」，自定义界面默认清空（不记忆上次选择与天数） */
+   · 正数：卡片上是正数的（numInfo 的 mode 为 up，含自动模式过了日子转正数的）；
+     支持「全部」（含未开始）/ 3 天内 / 7 天内 / 15 天内 / 30 天内 / 自定义 N 天内（按卡片上已累计天数 0..N，含「今天开始」、不含未开始），累计最久的在上面
+   看的是 boardEvents：归档的、短期倒计时不算。
+   2026-11-29 用户指定：每次进入筛选界面默认选中「倒数到期 → 3 天内」，自定义界面默认清空（不记忆上次选择与天数）
+   2026-11-30 用户指定：正数保留「全部」，共 6 格分 3×2 两行，每次切到「正数」默认选中「全部」 */
 var fvView = false;       /* 是否处于筛选视图 */
 var fvScrollY = 0;        /* 进来前主页滚到哪 */
 var FV_KEY = "schedule-cards-filter-v1";
 var FV_RANGES = ["0", "3", "7", "30", "c"];
-var fv = {tab: "due", range: "3", custom: null};
+var FV_UP_RANGES = ["all", "3", "7", "15", "30", "c"];
+var fv = {tab: "due", range: "3", custom: null, upRange: "all", upCustom: null};
 var fvDays = document.getElementById("fvDays");
 function fvReset(){
   fv.tab = "due";
   fv.range = "3";
   fv.custom = null;
+  fv.upRange = "all";
+  fv.upCustom = null;
   if(fvDays) fvDays.value = "";
 }
 function fvLoad(){
@@ -2926,7 +2940,15 @@ function fvLeft(ev, t){
   return i.state === "left" ? i.diff : -1;
 }
 function fvIsUp(ev, t){ var i = numInfo(ev, t); return !i.bad && i.mode === "up"; }
-function fvLimit(){ return fv.range === "c" ? fv.custom : +fv.range; }    /* 自定义还没填＝null */
+/* 正数已累计几天（按卡片上显示的数）：今天开始＝0，已累计 N 天＝N；不是正数或尚未开始返回 -1 */
+function fvElapsed(ev, t){
+  var i = numInfo(ev, t);
+  if(i.bad || i.mode !== "up") return -1;
+  if(i.state === "startToday") return 0;
+  return i.state === "elapsed" ? i.abs : -1;
+}
+function fvLimit(){ return fv.range === "c" ? fv.custom : +fv.range; }        /* 倒数自定义还没填＝null */
+function fvUpLimit(){ return fv.upRange === "c" ? fv.upCustom : +fv.upRange; } /* 正数自定义还没填＝null（仅非 all 时使用） */
 function fvTie(a, b){                    /* 并列时按自定义顺序（同主页的兜底写法） */
   return (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0) ||
          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -2934,7 +2956,15 @@ function fvTie(a, b){                    /* 并列时按自定义顺序（同主
 function fvList(t){
   var evs = boardEvents();
   if(fv.tab === "up"){
-    return evs.filter(function(e){ return fvIsUp(e, t); }).sort(function(a, b){
+    var ups;
+    if(fv.upRange === "all"){
+      ups = evs.filter(function(e){ return fvIsUp(e, t); });
+    }else{
+      var u = fvUpLimit();
+      if(u === null) return [];
+      ups = evs.filter(function(e){ var d = fvElapsed(e, t); return d >= 0 && d <= u; });
+    }
+    return ups.sort(function(a, b){
       return resolve(a, t).date - resolve(b, t).date || fvTie(a, b);     /* 起算日越早＝累计越久，排上面；没开始的自然在最后 */
     });
   }
@@ -2974,8 +3004,22 @@ document.getElementById("fvBtn").addEventListener("click", enterFv);
 document.getElementById("fvDone").addEventListener("click", leaveFv);
 [].forEach.call(document.querySelectorAll(".fv-tabs button"), function(b){
   b.addEventListener("click", function(){
-    if(fv.tab === b.getAttribute("data-tab")) return;
-    fv.tab = b.getAttribute("data-tab"); fvSave(); render();
+    var nextTab = b.getAttribute("data-tab");
+    if(fv.tab === nextTab) return;
+    fv.tab = nextTab;
+    if(nextTab === "up"){
+      fv.upRange = "all";
+      fv.upCustom = null;
+      if(fv.range === "c") fv.custom = null;
+    }else{
+      fv.upCustom = null;
+      if(fv.range === "c") fv.custom = null;
+    }
+    if(fvDays){
+      fvDays.value = "";
+      if(document.activeElement === fvDays) try{ fvDays.blur(); }catch(e){}
+    }
+    fvSave(); render();
   });
 });
 [].forEach.call(document.querySelectorAll("#fvChips button"), function(b){
@@ -2991,13 +3035,28 @@ document.getElementById("fvDone").addEventListener("click", leaveFv);
     if(fv.range === "c"){ try{ fvDays.focus(); fvDays.select(); }catch(e){} }
   });
 });
+[].forEach.call(document.querySelectorAll("#fvUpChips button"), function(b){
+  b.addEventListener("click", function(){
+    var next = b.getAttribute("data-r");
+    if(next !== fv.upRange){
+      /* 切进「自定义」或离开「自定义」均清空天数，保证自定义界面默认什么都没有、芯片显示「—」 */
+      fv.upCustom = null;
+      if(fvDays) fvDays.value = "";
+    }
+    fv.upRange = next; render();
+    /* 点「自定义」当下就聚焦，iOS 才会弹出键盘（focus 要在手势里同步调） */
+    if(fv.upRange === "c"){ try{ fvDays.focus(); fvDays.select(); }catch(e){} }
+  });
+});
 /* 只认数字：全角数字（电脑中文输入法全角模式打出来的 ７）先换成半角；输入法还在拼写时不动它（改值会打断输入法）。
    开头的 0 去掉（007 → 7），框里写的和格子上算的一致（代码审查指出） */
 function fvReadDays(){
   var raw = fvDays.value.replace(/[０-９]/g, function(ch){ return String.fromCharCode(ch.charCodeAt(0) - 0xFF10 + 48); });
   var v = raw.replace(/\D/g, "").slice(0, 4).replace(/^0+(?=\d)/, "");
   if(v !== fvDays.value) fvDays.value = v;
-  fv.custom = v === "" ? null : +v;
+  var val = v === "" ? null : +v;
+  if(fv.tab === "up") fv.upCustom = val;
+  else fv.custom = val;
   fvSave(); render();
 }
 fvDays.addEventListener("input", function(e){ if(!e.isComposing) fvReadDays(); });
@@ -3007,9 +3066,15 @@ fvDays.addEventListener("keydown", function(e){
 });
 /* 标题行下面的条件区：数量、选中哪格、自定义那行。每次 render 都跟着数据重算 */
 function fvPaint(t){
-  var evs = boardEvents(), lefts = [], nUp = 0;
-  evs.forEach(function(e){ var d = fvLeft(e, t); if(d >= 0) lefts.push(d); if(fvIsUp(e, t)) nUp++; });
-  var countIn = function(n){ return n === null ? null : lefts.filter(function(d){ return d <= n; }).length; };
+  var evs = boardEvents(), lefts = [], ups = [], nUp = 0;
+  evs.forEach(function(e){
+    var d = fvLeft(e, t); if(d >= 0) lefts.push(d);
+    if(fvIsUp(e, t)){
+      nUp++;
+      var u = fvElapsed(e, t); if(u >= 0) ups.push(u);
+    }
+  });
+  var countIn = function(arr, n){ return n === null ? null : arr.filter(function(d){ return d <= n; }).length; };
   var due = fv.tab === "due";
   document.getElementById("fvTabDue").setAttribute("aria-pressed", due ? "true" : "false");
   document.getElementById("fvTabUp").setAttribute("aria-pressed", due ? "false" : "true");
@@ -3019,7 +3084,7 @@ function fvPaint(t){
   chips.hidden = !due;
   [].forEach.call(chips.querySelectorAll("button"), function(b){
     var r = b.getAttribute("data-r");
-    var n = countIn(r === "c" ? fv.custom : +r);
+    var n = countIn(lefts, r === "c" ? fv.custom : +r);
     var em = b.querySelector("em");
     em.textContent = n === null ? "—" : n;
     em.classList.toggle("zero", !n);
@@ -3028,25 +3093,63 @@ function fvPaint(t){
     b.setAttribute("aria-label", (r === "c" ? (fv.custom === null ? "自定义天数" : fv.custom + " 天内") : b.querySelector("b").textContent) +
       (n === null ? "" : "到期，" + n + " 个"));
   });
+  var upChips = document.getElementById("fvUpChips");
+  upChips.hidden = due;
+  [].forEach.call(upChips.querySelectorAll("button"), function(b){
+    var r = b.getAttribute("data-r");
+    var n = r === "all" ? nUp : countIn(ups, r === "c" ? fv.upCustom : +r);
+    var em = b.querySelector("em");
+    em.textContent = n === null ? "—" : n;
+    em.classList.toggle("zero", !n);
+    var on = r === fv.upRange;
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    var lbl = r === "all" ? "全部正数"
+      : r === "c" ? (fv.upCustom === null ? "自定义天数" : "已累计 " + fv.upCustom + " 天内")
+      : "已累计 " + b.querySelector("b").textContent;
+    b.setAttribute("aria-label", lbl + (n === null ? "" : "，" + n + " 个"));
+  });
   var cus = document.getElementById("fvCustom");
-  cus.hidden = !(due && fv.range === "c");
+  var showCustom = (due && fv.range === "c") || (!due && fv.upRange === "c");
+  cus.hidden = !showCustom;
+  var pre = document.getElementById("fvCustomPre"), suf = document.getElementById("fvCustomSuf");
+  if(pre) pre.textContent = due ? "到期天数在" : "累计天数在";
+  if(suf) suf.textContent = due ? "天以内（含今天）" : "天以内（含今天开始）";
+  var curCustom = due ? fv.custom : fv.upCustom;
   /* 正在输入时别去改它（会把光标挪走）；别处改了值（比如刚读进来）才写回去 */
-  if(document.activeElement !== fvDays) fvDays.value = fv.custom === null ? "" : String(fv.custom);
-  var cap = document.getElementById("fvCap"), n = fvLimit();
-  cap.textContent = !due ? "卡片上是正数的日程，累计最久的在上面。"
-    : n === null ? "填一个天数：卡片上剩余天数不超过它的都会列出来。"
-    : (n === 0 ? "今天到期的日程。" : "卡片上剩余天数在 " + n + " 天以内的日程（含今天到期），快到期的在上面。");
+  if(document.activeElement !== fvDays) fvDays.value = curCustom === null ? "" : String(curCustom);
+  var cap = document.getElementById("fvCap");
+  if(due){
+    var n = fvLimit();
+    cap.textContent = n === null ? "填一个天数：卡片上剩余天数不超过它的都会列出来。"
+      : (n === 0 ? "今天到期的日程。" : "卡片上剩余天数在 " + n + " 天以内的日程（含今天到期），快到期的在上面。");
+  }else if(fv.upRange === "all"){
+    cap.textContent = "卡片上是正数的日程，累计最久的在上面。";
+  }else{
+    var u = fvUpLimit();
+    cap.textContent = u === null ? "填一个天数：卡片上已累计天数不超过它的都会列出来。"
+      : (u === 0 ? "今天开始的正数日程。" : "卡片上已累计天数在 " + u + " 天以内的正数日程（含今天开始），累计最久的在上面。");
+  }
 }
 function renderFilter(t, isCard){
   fvPaint(t);
   var list = fvList(t);
   document.getElementById("fvCount").textContent = list.length;
   if(!list.length){
-    var n = fvLimit(), e = document.createElement("div");
+    var e = document.createElement("div");
     e.className = "empty";
-    var msg = fv.tab === "up" ? "还没有正数的日程"
-      : n === null ? "在上面填一个天数"
-      : n === 0 ? "今天没有到期的日程" : n + " 天内没有要到期的日程";
+    var msg;
+    if(fv.tab === "up"){
+      if(fv.upRange === "all") msg = "还没有正数的日程";
+      else{
+        var u = fvUpLimit();
+        msg = u === null ? "在上面填一个天数"
+          : u === 0 ? "今天没有开始的正数日程" : u + " 天内没有累计的正数日程";
+      }
+    }else{
+      var n = fvLimit();
+      msg = n === null ? "在上面填一个天数"
+        : n === 0 ? "今天没有到期的日程" : n + " 天内没有要到期的日程";
+    }
     e.innerHTML = '<div class="big">✓</div><p></p><p style="color:var(--text-3);font-size:13px">点右上角「完成」回到全部日程</p>';
     e.querySelector("p").textContent = msg;
     board.appendChild(e);
