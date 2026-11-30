@@ -143,13 +143,28 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
   transform:translateY(-100%);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.22,.68,.36,1),opacity .18s}
 .cbar.on{transform:none;opacity:1;pointer-events:auto}
 .cbar-in{position:relative;max-width:576px;margin:0 auto;min-height:56px;display:flex;align-items:center;justify-content:flex-end;gap:10px}
-/* 小标题靠左、不居中：右边有四个 44px 按钮，320 宽居中会被按钮压住（iOS 是居中，这里因为右边放不下才改）。
-   2026-11-28：大标题和小栏标题统一支持「单击回顶部、双击到底部」；按钮只包文字本身、高度补足 44px，不侵入右侧按钮 */
+.cbar-acts{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.cbar-acts .icon-btn{margin-top:0}
+.cbar-fv-btn[aria-pressed="true"]{background:#2f86f6;color:#fff}
+/* 小标题靠左、不居中：右边有按钮，320 宽居中会被按钮压住（iOS 是居中，这里因为右边放不下才改）。
+   2026-11-28：大标题和小栏标题统一支持「单击回顶部、双击到底部」；按钮只包文字本身、高度补足 44px，不侵入右侧按钮；
+   2026-11-30：字号字重统一为 18px / 800，与下方吸顶的「筛选 / 归档区 / 已过期」标题字体效果完全一致 */
 .cbar-t{
   flex:0 1 auto;margin-right:auto;min-width:0;max-width:100%;
   height:44px;line-height:44px;padding:0 6px;margin-left:-6px;border:0;border-radius:10px;background:transparent;
-  overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:700;color:var(--text);white-space:nowrap;text-align:left;
+  overflow:hidden;text-overflow:ellipsis;font-size:18px;font-weight:800;letter-spacing:0;color:var(--text);white-space:nowrap;text-align:left;
   touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform-origin:left center;transition:opacity .16s ease;
+}
+@media (max-width:374px){
+  .cbar-in{gap:6px}
+  .cbar-acts{gap:6px}
+}
+@media (max-width:359px){
+  .cbar-in{gap:4px}
+  .cbar-t{font-size:15px;padding:0 3px;margin-left:-3px}
+  .group-head.od-head.is-stuck .g-name{font-size:15px}
+  .cbar-acts{gap:4px}
+  .cbar-acts .icon-btn{width:38px}
 }
 .cbar-t:active,.cbar-t.is-press,.brand-t:active,.brand-t.is-press{opacity:.55;transition:none}
 .cbar-t.tj-hidden,.brand-t.tj-hidden{opacity:0 !important;pointer-events:none !important;transition:none}
@@ -158,8 +173,22 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
 @media (prefers-reduced-motion:reduce){.cbar,.cbar-t,.brand-t{transition:none}}
 /* 小栏开着时弹出的 ⋯ 菜单也钉在屏幕上（按钮不再跟页面走了） */
 .menu.fx{position:fixed}
-/* 「只看已过期」「归档区」的标题行里有「完成」（退出这个视图的按钮）：钉在小栏下面，不跟着列表滚走 */
-.group-head.od-head{position:sticky;top:calc(var(--safe-t) + 56px);z-index:6;background:var(--bg);box-shadow:0 -10px 0 var(--bg)}
+/* 「只看已过期」「归档区」「筛选」的标题行里有「完成」（退出这个视图的按钮）：钉在小栏下面，不跟着列表滚走。
+   2026-11-30：左右边界与字体（18px/800）同顶部小栏精确对齐；吸顶贴合时通过 ::after 铺开与 .cbar 同款的全屏通栏毛玻璃底板和底边细线，消除一长一短的割裂感 */
+.group-head.od-head{
+  position:sticky;top:calc(var(--safe-t) + 56px);z-index:25;
+  background:transparent;
+}
+.group-head.od-head::after{
+  content:"";position:absolute;top:-1px;bottom:0;left:50%;width:100vw;transform:translateX(-50%);
+  z-index:-1;pointer-events:none;opacity:0;
+  background:color-mix(in srgb,var(--bg) 84%,transparent);
+  -webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);
+  box-shadow:0 1px 0 var(--line);
+  transition:opacity .18s;
+}
+.group-head.od-head.is-stuck::after{opacity:1}
+@media (prefers-reduced-motion:reduce){.group-head.od-head::after{transition:none}}
 /* 弹窗底下的「保存 / 开始倒计时 / 开启并同步」：内容比屏幕长时钉在弹窗底部（新增日程那张有 1500 多 px，以前一打开根本看不到保存）。
    只钉这三张、每张只钉一行：重命名分组那张有两行按钮，都钉会叠在一起；警告框本来就短。
    bottom 负 10px + padding 底 10px+安全区：钉住时按钮刚好让出 Home 条；最后一行再用负 margin 抵掉多出来的那截留白。
@@ -516,10 +545,9 @@ body.title-reader-pointer .title-read:focus-visible{outline:none}
 /* 「只看已过期」的标题行：复用置顶区的色条标题，色条换成过期红；工具条和＋在这个视图里不出现 */
 /* 必须写成 .group-head.od-head：只写 .od-head 的话，后面那条同优先级的 .group-head{margin:0;width:100%}
    会把这里盖掉，「完成」按钮就直接贴在第一张卡上（2026-09-26 用户截图指出）。
-   下边距 14 = 主页工具条到第一张卡的距离，两个视图切换时卡片起点不跳 */
-.group-head.od-head{--gc:var(--lsw-del-fg);margin:0 2px 14px;padding-right:0;width:auto}
-/* 右内边距归零：「完成」的右边和上面 ⋯、主页排序框同一条线（都是距内容边 2px） */
-.od-head .g-name{flex:0 1 auto}
+   2026-11-30：左右边距归 0 与 .cbar-in（576px）严格对齐；padding 6px 0 + margin -6px 0 8px 保持视觉总占高不变，且吸顶时正好 56px 与主小栏等高 */
+.group-head.od-head{--gc:var(--lsw-del-fg);margin:-6px 0 8px;padding:6px 0;width:auto;letter-spacing:0}
+.od-head .g-name{flex:0 1 auto;font-size:18px;font-weight:800;letter-spacing:0}
 .od-done{
   margin-left:auto;flex:0 0 auto;min-height:44px;padding:0 18px;border:0;border-radius:12px;
   background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm);
@@ -531,11 +559,10 @@ body.od-mode .toolbar, body.od-mode .fab{display:none}
 /* ---- 归档区（2026-10-16） ---- */
 .ar-btn[aria-pressed="true"]{background:#2f86f6;color:#fff}      /* 进入后高亮，同 ⏱ */
 body.ar-mode .toolbar, body.ar-mode .fab, body.ar-mode #odBar{display:none}
-/* 标题行照「短期倒计时」那一行写（2026-10-17 用户要求）：不要色条、标题 20px，文字起点同为内容边 +6px（左内边距 4 + 外边距 2）。
-   数量圆牌和「完成」照旧；下面那行说明也左移到和标题对齐 */
-.group-head.od-head.ar-head{padding-left:4px;letter-spacing:normal}
+/* 标题行无色条，文字左缘与顶部小栏「日程卡片」0px 对齐，字体同为 18px / 800（2026-11-30 统一主副吸顶栏） */
+.group-head.od-head.ar-head{padding-left:0;letter-spacing:0}
 .group-head.od-head.ar-head::before{display:none}
-.ar-head .g-name{font-size:20px}
+.ar-head .g-name{font-size:18px;font-weight:800;letter-spacing:0}
 .ar-cap{margin:-6px 6px 12px;font-size:13px;color:var(--text-2);font-weight:600}
 .ar-sec + .ar-sec{margin-top:14px}
 .ar-sec > .group-head{margin-bottom:10px}
@@ -1648,7 +1675,7 @@ body.sel-mode .row .row-main{padding-left:48px}
 
 <div class="app-viewport">
 <div class="app">
-  <div class="cbar" id="cbar" aria-hidden="true"><div class="cbar-in"><button type="button" class="cbar-t" id="cbarTitle" title="单击回顶部，双击到底部，长按或右键跳到分组" aria-label="日程卡片，单击回顶部，双击到底部，长按跳到分组" aria-haspopup="menu" aria-expanded="false" tabindex="-1">日程卡片</button><span id="cbarB" style="display:flex;gap:10px"></span></div></div>
+  <div class="cbar" id="cbar" aria-hidden="true"><div class="cbar-in"><button type="button" class="cbar-t" id="cbarTitle" title="单击回顶部，双击到底部，长按或右键跳到分组" aria-label="日程卡片，单击回顶部，双击到底部，长按跳到分组" aria-haspopup="menu" aria-expanded="false" tabindex="-1">日程卡片</button><span id="cbarB" class="cbar-acts"><button type="button" class="icon-btn cbar-fv-btn" id="cbarFvBtn" aria-label="筛选：按到期天数、只看正数" aria-pressed="false" tabindex="-1"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6.2 7.4V18l-3.6 2v-7.6z"/></svg></button></span></div></div>
   <div class="topbar">
     <div class="brand">
       <h1><button type="button" class="brand-t" id="brandTitle" title="单击回顶部，双击到底部，长按或右键跳到分组" aria-label="日程卡片，单击回顶部，双击到底部，长按跳到分组" aria-haspopup="menu" aria-expanded="false">日程卡片</button></h1>
@@ -2973,12 +3000,21 @@ function fvList(t){
 }
 function enterFv(){
   if(fvView) return;
-  fvScrollY = window.scrollY;
+  var st = null; try{ st = history.state; }catch(e){}
+  if((odView && st && st.od) || (scView && st && st.sc) || (arView && st && st.ar)){
+    fvScrollY = odView ? odScrollY : arView ? arScrollY : scScrollY;
+    try{ history.replaceState({fv:1}, ""); }catch(e){}
+    odView = false; scView = false; arView = false;
+  }else{
+    fvScrollY = window.scrollY;
+    try{ history.pushState({fv:1}, ""); }catch(e){}
+    odView = false; scView = false; arView = false;
+  }
   fvReset();
-  try{ history.pushState({fv:1}, ""); }catch(e){}
   fvView = true;
   lswClose(false);
   render();
+  scSafe(function(){ scRender(); scWakeSync(); });
   window.scrollTo(0, 0);
 }
 function leaveFv(){
@@ -2999,6 +3035,7 @@ function leaveFv(){
   direct();
 }
 document.getElementById("fvBtn").addEventListener("click", enterFv);
+document.getElementById("cbarFvBtn").addEventListener("click", function(){ fvView ? leaveFv() : enterFv(); });
 document.getElementById("fvDone").addEventListener("click", leaveFv);
 [].forEach.call(document.querySelectorAll(".fv-tabs button"), function(b){
   b.addEventListener("click", function(){
@@ -3197,6 +3234,7 @@ function render(){
   if(srOpen) try{ srRender(); }catch(e){}
   if(gmAnchor && !gmAnchor.isConnected) closeGroupMenu();
   if(sortOpen && (odView || arView || fvView || scView || selMode)) closeSortMenu();
+  try{ cbarSync(); }catch(e){}
 }
 function renderNow(){
   var t = today();
@@ -3229,6 +3267,8 @@ function renderNow(){
   document.body.classList.toggle("fv-mode", fvView);
   document.getElementById("fvHead").hidden = !fvView;
   document.getElementById("fvCtl").hidden = !fvView;
+  var cbarFvBtn = document.getElementById("cbarFvBtn");
+  if(cbarFvBtn) cbarFvBtn.setAttribute("aria-pressed", fvView ? "true" : "false");
   var odN = (odView || arView || fvView) ? 0 : overdueEvents(t).length;
   var odBar = document.getElementById("odBar");
   odBar.hidden = odView || arView || fvView || odN === 0;
@@ -4275,26 +4315,44 @@ function positionMenu(){
 window.addEventListener("resize", function(){ if(!menu.hidden) positionMenu(); });
 function closeMenu(){ menu.hidden = true; menuMask.hidden = true; }
 document.getElementById("menuBtn").addEventListener("click", openMenu);
-/* 顶部小栏（见 CSS「顶部固定小栏」）。大标题的底边滚到屏幕顶以上就算「滚走了」 */
+/* 顶部小栏（见 CSS「顶部固定小栏」）。大标题的底边滚到屏幕顶以上就算「滚走了」；
+   同时检测子视图标题行（#fvHead / #arHead / #odHead）是否吸顶贴合到小栏下沿，同步 .is-stuck 铺开全屏通栏毛玻璃底板 */
+var cbarSync = function(){};
 (function(){
   var bar = document.getElementById("cbar"), slot = document.getElementById("cbarB");
-  var cbarTitle = document.getElementById("cbarTitle");
+  var cbarTitle = document.getElementById("cbarTitle"), cbarFv = document.getElementById("cbarFvBtn");
   var top = document.querySelector(".topbar"), h1 = top.querySelector("h1");
-  var IDS = ["srBtn", "arBtn", "scBtn", "menuBtn"], on = false;
+  var IDS = ["srBtn", "arBtn", "scBtn", "menuBtn"], HEADS = ["odHead", "arHead", "fvHead"], on = false;
+  function syncHeads(){
+    var barBottom = on ? bar.offsetHeight : 0;
+    HEADS.forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el) return;
+      var stuck = on && !el.hidden && el.getBoundingClientRect().top <= barBottom + 2;
+      el.classList.toggle("is-stuck", stuck);
+    });
+  }
   function sync(){
     var want = h1.getBoundingClientRect().bottom <= 4;
-    if(want === on) return;
-    on = want;
-    bar.classList.toggle("on", on);
-    if(cbarTitle){
-      if(!on && document.activeElement === cbarTitle) cbarTitle.blur();
-      cbarTitle.tabIndex = on ? 0 : -1;
+    if(want !== on){
+      on = want;
+      bar.classList.toggle("on", on);
+      if(cbarTitle){
+        if(!on && document.activeElement === cbarTitle) cbarTitle.blur();
+        cbarTitle.tabIndex = on ? 0 : -1;
+      }
+      if(cbarFv){
+        if(!on && document.activeElement === cbarFv) cbarFv.blur();
+        cbarFv.tabIndex = on ? 0 : -1;
+      }
+      bar.setAttribute("aria-hidden", on ? "false" : "true");
+      /* 按原来的顺序挪：#cbarFvBtn 固定留在最左侧，后面依次接 srBtn / arBtn / scBtn / menuBtn */
+      IDS.forEach(function(id){ var b = document.getElementById(id); if(b) (on ? slot : top).appendChild(b); });
+      if(!menu.hidden) positionMenu();
     }
-    bar.setAttribute("aria-hidden", on ? "false" : "true");
-    /* 按原来的顺序挪：顶栏里它们排在 .brand 后面，appendChild 依次放回去顺序不变 */
-    IDS.forEach(function(id){ var b = document.getElementById(id); if(b) (on ? slot : top).appendChild(b); });
-    if(!menu.hidden) positionMenu();
+    syncHeads();
   }
+  cbarSync = sync;
   window.addEventListener("scroll", sync, {passive: true});
   window.addEventListener("resize", sync);
   sync();
