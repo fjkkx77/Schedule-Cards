@@ -23,6 +23,9 @@
   const deadline = "(?:到期|过期|截止|结束|失效)";
   const soon = "(?:就(?:要|会)?|才(?:会)?|即将|将)?";
   const remainingDeadline = "(" + remaining + ")(" + part + ")(" + relativeUnit + ")" + soon + "(" + deadline + ")";
+  const subscriptionGroups = ["订阅", "会员", "续费"];
+  const palette = {blue:/蓝|blue/i, orange:/橙|orange/i, red:/红|red/i,
+    green:/绿|green/i, purple:/紫|purple/i, gray:/灰|gr[ae]y/i};
   const iso = d => d.toISOString().slice(0, 10);
   function strictDate(year, month, day){
     if(!Number.isInteger(year) || year < 1900 || year > 2199 || !Number.isInteger(month) ||
@@ -206,7 +209,63 @@
       : /:\d$/.test(evidence) ? /^\d/.exec(after)?.[0] || "" : "";
     return prefix + evidence + suffix;
   }
-  function localDeadline(input, base){
+  function matchGroup(groups, hints){
+    const key = text => norm(text).replace(/[·、/／,，_—-]/g, "");
+    const words = hints.map(key).filter(Boolean);
+    const exact = groups.filter(group => words.includes(key(group)));
+    if(exact.length) return exact.length === 1 ? exact[0] : "";
+    const near = groups.filter(group => words.some(word => word.length >= 2 && key(group).includes(word)));
+    return near.length === 1 ? near[0] : "";
+  }
+  function previousGroup(groups, history, title, subject){
+    const name = norm(title);
+    const topic = norm(subject);
+    const matches = new Set(history.filter(event => {
+      if(event.demo || !groups.includes(event.group)) return false;
+      const previous = clean(event.title, 240);
+      return norm(previous) === name || topic.length >= 3 && quoted(previous, subject);
+    }).map(event => event.group));
+    return matches.size === 1 ? matches.values().next().value : "";
+  }
+  function subscriptionEvent(source, item){
+    return item.category === "subscription" || /(?:会员|订阅)[^。；;\n]{0,80}(?:到期|过期|失效|续费)/.test(source);
+  }
+  function draftGroup(item, source, title, groups, history, subscription){
+    if(/(?:不(?:用|要|必)?分组|保持未分组)/.test(source)) return {group:""};
+    const text = clean(item.group, 50);
+    const instruction = clean(item.groupInstruction, 80);
+    const placement = /分组|归到|归入|归为|放进|放到|放入|放在|加到/;
+    if(text && placement.test(source)){
+      if(quoted(source, text)){
+        const existing = groups.find(group => norm(group) === norm(text));
+        if(existing) return {group:existing};
+        if(text.length <= 12 && !/[\r\n]/.test(text) && quoted(source, instruction) && quoted(instruction, text) &&
+           /(?:新建|创建)[^，。；;\n]*分组/.test(instruction) && !/新建日程|创建日程/.test(instruction)){
+          return {group:text, createGroup:true};
+        }
+        const near = matchGroup(groups, [text]);
+        if(near) return {group:near};
+      }
+      return {group:"", groupIssue:true};
+    }
+    const subject = clean(item.subject || item.titleParts?.[0], 120);
+    const remembered = previousGroup(groups, history, title, quoted(source, subject) ? subject : "");
+    if(remembered) return {group:remembered};
+    const hints = Array.isArray(item.groupHints) ? item.groupHints.slice(0, 6).map(hint => clean(hint, 30)) : [];
+    if(text) hints.push(text);
+    if(subscription) hints.push(...subscriptionGroups);
+    return {group:matchGroup(groups, hints)};
+  }
+  function excludeDueDay(item, source, mode, subscription){
+    if(mode === "up") return false;
+    const rules = source.match(/不?(?:按日历(?:算|计)?|(?:包含|计入|算上|含|算|计)到期(?:的)?当天)/g);
+    if(rules?.length) return rules[rules.length - 1].startsWith("不");
+    if((item.dayCount === "exclude" || item.dayCount === "calendar") && quoted(source, clean(item.dayCountText, 80))){
+      return item.dayCount === "exclude";
+    }
+    return subscription;
+  }
+  function localDeadline(input, base, groups = [], history = []){
     if(input.length > 320) return null;
     const statement = input.trim().replace(/[。！!]+$/, "")
       .replace(/^(?:(?:请|帮我|麻烦你?)+\s*)?(?:记下|记录|添加|新建|新增)[：:\s]*/, "");
@@ -214,7 +273,7 @@
     if(/[；;。！？!\r\n：:?]|(?:提前|大约|大概|最[多少]|不到|超过|至少|[天周日]左右|不[会含算计]|分组|归到|放[在入进]|筛选|过滤|只看|有没有|哪[些几张个项]|什么|多久|是否|是不是|或是|如果|而且|同时|原本|本来|以为|提醒我|记得|每[周天日月年]|凌晨|[上下中]午|[早晚]上|农历|阴历)/.test(statement) ||
        /^(?:(?:我想|我要)\s*)?(?:请|帮我|给我|查|找找|看看|搜(?:索|一下)|显示|列出|修改|更改|删除|取消|归档|延[长期]|推迟|等到|预计)/.test(statement)) return null;
     const duration = "(?<number>[０-９0-9〇零一二三四五六七八九十两]+)\\s*(?<unit>" + relativeUnit + ")";
-    const left = remaining + "\\s*" + duration;
+    const left = "(?<remaining>" + remaining + ")\\s*" + duration;
     const after = duration + "之?后";
     const gap = "\\s*[，,]?\\s*";
     const subject = "(?<subject>[^，,]+?)";
@@ -235,9 +294,16 @@
     if(fields.separator !== undefined && (/[.．+＋−-]$/.test(title) ||
        (!fields.separator && /[\d０-９〇零一二三四五六七八九十两点]$/.test(title)))) return null;
     const value = relativeDate(base, norm(number), unit);
-    return value ? {source:input, title:title + fields.action, date:value, time:"", group:"", mode:"down", warnings:[], excl:false} : null;
+    if(!value) return null;
+    const name = title + fields.action;
+    const subscription = subscriptionEvent(name, {});
+    const fromDays = !!fields.remaining;
+    const target = subscription && fromDays ? shift(value, 1) : value;
+    const group = previousGroup(groups, history, name, title) || (subscription ? matchGroup(groups, subscriptionGroups) : "");
+    return {source:input, title:name, date:target, time:"", group,
+      mode:"down", warnings:[], excl:subscription, fromDays};
   }
-  function drafts(data, input, base, groups){
+  function drafts(data, input, base, groups, history = []){
     if(!Array.isArray(data?.events)) return [];
     return data.events.slice(0, 16).flatMap(item => {
       if(!item || typeof item !== "object") return [];
@@ -247,15 +313,19 @@
       if(!title) return [];
       const dateText = draftDateEvidence(source, clean(item.dateText, 50));
       const timeText = timeEvidence(source, clean(item.timeText, 45));
-      const groupText = clean(item.group, 50);
-      const group = quoted(source, groupText) && /分组|归到|归入|归为|放进|放到|放入|放在/.test(source) ? groups.find(g => norm(g) === norm(groupText)) || "" : "";
       const modeText = clean(item.modeText, 60);
       const mode = quoted(source, modeText) && /正数|累计|开始|起算/.test(modeText) ? "up"
         : quoted(source, modeText) && /自动/.test(modeText) ? "auto" : "down";
+      const subscription = subscriptionEvent(source, item);
+      const grouping = draftGroup(item, source, title, groups, history, subscription);
+      const excl = excludeDueDay(item, source, mode, subscription);
       const supportedDate = dateText && !/农历|阴历/.test(source);
       let value = supportedDate ? date(dateText, base, mode) : "";
       const inferred = !value && supportedDate ? interpretedDate(item.offset, source, dateText, base) : "";
       if(inferred) value = inferred;
+      const fromDays = !!value && (new RegExp("^" + remainingDeadline + "$").test(dateText) ||
+        !!inferred && item.offset?.basis === "remaining" && item.offset.direction === "after");
+      if(excl && fromDays) value = shift(value, 1);
       const clock = timeText ? time(timeText) : "";
       const warnings = [];
       const weekday = /(星期|礼拜|周)([一二三四五六日天])/.exec(source);
@@ -273,9 +343,15 @@
       const dateParts = source.match(/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[\d一二三四五六七八九十]+月[\d一二三四五六七八九十]+[日号]/g);
       if(dateParts && new Set(dateParts.map(norm)).size > 1) warnings.push("同段原文有多个日期，请核对");
       if((timeText || /\d{1,2}[:：]\d{1,2}|[上下中]午|[早晚]上|凌晨/.test(source)) && !clock) warnings.push("时刻待核对");
-      if(groupText && !group) warnings.push("请核对分组");
-      return [{source, title, date:value, time:clock, group, mode, warnings,
-        excl: mode !== "up" && /不含到期当天|不算到期当天|不计到期当天/.test(source)}];
+      const note = clean(item.note, 500);
+      const colorText = clean(item.colorText, 50);
+      const pinText = clean(item.pinText, 50);
+      const color = Object.hasOwn(palette, item.color) && quoted(source, colorText) && palette[item.color].test(colorText)
+        && !/不要|不用|别用|不选/.test(colorText) ? item.color : "";
+      const pinned = quoted(source, pinText) && /置顶|最上面|顶部|排第一/.test(pinText) &&
+        !/取消|不要|不用|别|不置顶/.test(pinText);
+      return [{source, title, date:value, time:clock, ...grouping, mode, warnings, excl, fromDays,
+        note:quoted(source, note) ? note : "", color, pinned}];
     });
   }
   function query(data, input, base, groups){

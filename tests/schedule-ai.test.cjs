@@ -7,11 +7,11 @@ const membership = "我的优酷会员还有30天到期";
 
 test("one clear deadline produces a complete, unconfirmed countdown draft", () => {
   assert.deepEqual(ai.localDeadline(membership, today), {
-    source: membership, title: "优酷会员到期", date: "2027-01-06",
-    time: "", group: "", mode: "down", warnings: [], excl: false
+    source: membership, title: "优酷会员到期", date: "2027-01-07",
+    time: "", group: "", mode: "down", warnings: [], excl: true, fromDays: true
   });
   for(const [source, title, date] of [
-    ["优酷会员，还剩 三十天就要到期。", "优酷会员到期", "2027-01-06"],
+    ["优酷会员，还剩 三十天就要到期。", "优酷会员到期", "2027-01-07"],
     ["我的云空间 ３０ 天之后失效", "云空间失效", "2027-01-06"],
     ["两周后，驾照到期", "驾照到期", "2026-12-21"],
     ["还有2个星期报销截止", "报销截止", "2026-12-21"],
@@ -24,7 +24,8 @@ test("one clear deadline produces a complete, unconfirmed countdown draft", () =
     const draft = ai.localDeadline(source, today);
     assert.deepEqual([draft?.title, draft?.date], [title, date], source);
   }
-  assert.equal(ai.localDeadline("会员还有两天到期", "2028-02-28").date, "2028-03-01");
+  assert.equal(ai.localDeadline("会员还有两天到期", "2028-02-28").date, "2028-03-02");
+  assert.equal(ai.localDeadline(membership, today, ["工作","订阅"]).group, "订阅");
 });
 
 test("questions, actions and imprecise or compound dates skip local draft creation", () => {
@@ -47,7 +48,7 @@ test("source-supported model drafts can recover remaining days without accepting
   const source = "请记录：" + membership + "，放进订阅分组";
   const draft = dateText => ai.drafts({events:[{source, title:"优酷会员", dateText, group:"订阅"}]}, source, today, ["订阅"])[0];
   for(const dateText of ["还有30天到期", "还有30天", "30天到期", "30天"]){
-    assert.equal(draft(dateText).date, "2027-01-06", dateText);
+    assert.equal(draft(dateText).date, "2027-01-07", dateText);
     assert.equal(draft(dateText).group, "订阅");
   }
   for(const dateText of ["0天", "5天", "30天后", "2027-01-06"]){
@@ -62,10 +63,51 @@ test("the model can assemble a title from verified phrases around the date", () 
   const title = "优酷会员到期";
   const input = {source:membership, title, titleParts:["优酷会员", "到期"], dateText:"还有30天到期"};
   const drafts = item => ai.drafts({events:[item]}, membership, today, []);
-  assert.deepEqual(drafts(input).map(item => [item.title,item.date]), [[title,"2027-01-06"]]);
+  assert.deepEqual(drafts(input).map(item => [item.title,item.date]), [[title,"2027-01-07"]]);
   assert.deepEqual(drafts({...input,title:"优酷会员续费"}), []);
   assert.deepEqual(drafts({...input,title:"到期优酷会员",titleParts:["到期","优酷会员"]}), []);
   assert.deepEqual(drafts({...input, title:"优酷会员会员",titleParts:["优酷会员","会员"]}), []);
+});
+
+test("subscription drafts choose the existing group and preserve the number or date the user provided", () => {
+  const source = "我的有优酷会员还有30天到期";
+  const make = (text, dateText, extras = {}, groups = ["学习","订阅"]) =>
+    ai.drafts({events:[{source:text,title:"优酷会员",dateText,...extras}]}, text, today, groups)[0];
+  const screenshot = make(source,"还有30天到期");
+  assert.deepEqual([screenshot.date,screenshot.excl,screenshot.fromDays,screenshot.group], ["2027-01-07",true,true,"订阅"]);
+  const absolute = make("优酷会员12月20日到期","12月20日");
+  assert.deepEqual([absolute.date,absolute.excl,absolute.fromDays], ["2026-12-20",true,false]);
+  const after = make("优酷会员30天后到期","30天后");
+  assert.deepEqual([after.date,after.excl,after.fromDays], ["2027-01-06",true,false]);
+  const remaining = make("优酷会员的有效期只剩30天了","有效期只剩30天了",{
+    category:"subscription", offset:{durationText:"30天",direction:"after",basis:"remaining"}
+  });
+  assert.deepEqual([remaining.date,remaining.excl,remaining.fromDays], ["2027-01-07",true,true]);
+  const calendar = make("优酷会员还有30天到期，按日历算，放进工作分组","还有30天到期",{group:"工作"},["工作","订阅"]);
+  assert.deepEqual([calendar.date,calendar.excl,calendar.group], ["2027-01-06",false,"工作"]);
+  const ambiguous = make(source,"还有30天到期",{},["订阅","会员"]);
+  assert.equal(ambiguous.group, "");
+  assert.equal(make(source,"还有30天到期",{},["工作"]).group, "");
+});
+
+test("model grouping and optional fields produce grounded values for the same form actions", () => {
+  const event = "12月20日交报告，放进工作分组，用紫色并置顶，备注保留纸质版";
+  const make = (text, fields = {}, groups = ["工作","学习"]) =>
+    ai.drafts({events:[{source:text,title:"交报告",dateText:"12月20日",...fields}]}, text, today, groups)[0];
+  const explicit = make(event,{group:"工作",color:"purple",colorText:"用紫色",pinText:"置顶",note:"保留纸质版"});
+  assert.deepEqual([explicit.group,explicit.color,explicit.pinned,explicit.note], ["工作","purple",true,"保留纸质版"]);
+  const invented = make(event,{group:"未出现",color:"green",colorText:"用紫色",pinText:"排第一",note:"明天交"});
+  assert.deepEqual([invented.group,invented.groupIssue,invented.color,invented.pinned,invented.note], ["",true,"",false,""]);
+  const optedOut = make("12月20日交报告，不分组",{groupHints:["工作"]});
+  assert.equal(optedOut.group, "");
+  const inferred = make("12月20日交报告",{groupHints:["课程","学习"]},["工作","上课学习"]);
+  assert.equal(inferred.group, "上课学习");
+  assert.equal(make("12月20日交报告",{group:"学习"}).group, "学习");
+  const newGroup = make("12月20日交报告，放进新建名为课程的分组",{group:"课程",groupInstruction:"新建名为课程的分组"},["课程资料"]);
+  assert.deepEqual([newGroup.group,newGroup.createGroup], ["课程",true]);
+  const subscription = {source:membership,title:"优酷会员",subject:"优酷会员",dateText:"还有30天到期"};
+  const history = [{title:"上次优酷会员到期",group:"常用软件"}];
+  assert.equal(ai.drafts({events:[subscription]},membership,today,["常用软件","订阅"],history)[0].group, "常用软件");
 });
 
 test("the model can interpret a less direct phrase while the browser verifies the amount and computes the date", () => {

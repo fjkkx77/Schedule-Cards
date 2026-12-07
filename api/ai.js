@@ -11,9 +11,11 @@ prompts.command = [
   "intent 总是 create、query、filter、unknown 之一。明确要求新建，或陈述带日期、相对日期、剩余时长的待办、到期事项、通知，归 create，句子可以没有「帮我建」等命令。询问已有日程归 query。以筛选、过滤、只看、仅显示等方式明确要求限制当前视图归 filter。修改、删除、归档、混合两种动作或无法判断归 unknown。",
   "create 返回 {intent,events}，query 与 filter 返回 {intent,query}，unknown 仅返回 {intent}。不得编造原文或已有日程。",
   "create 字段规范：" + prompts.draft,
+  "新建日程应给出可直接保存的设置。会员、套餐、付费服务的到期或续费点，category 用 subscription。一般活动不用写 category。若用户直接指定计算口径，再给 dayCount（calendar 或 exclude）和逐字的 dayCountText。明确说还剩 N 天时给 offset.basis=remaining；说 N 天后或某月某日到期时保留原文，不当成剩余天数。",
+  "用户直接指定分组时填 group，要求新建分组时还要给逐字的 groupInstruction。未指定时提取原文里有辨识度的名称 subject，并按事件含义给最多 6 个简短类别词作为 groupHints，例如会员到期给订阅、会员或续费。由浏览器在本机日程和分组中匹配。note 提取原文中适合保留的额外说明。明确要求置顶时填逐字的 pinText。明确指定颜色时填 color（blue、orange、red、green、purple、gray）及逐字的 colorText。没有要求时保留默认颜色与置顶状态。",
   "query 和 filter 字段规范：" + prompts.query,
   "按整句要达成的结果选择工具。询问某条已有日程的到期时间或剩余天数时，用 query.answer=remaining，terms 填原文里的事件名或有辨识度的关键词。几天、什么时候等疑问词是用户想知道的答案，查询的 durationText 和 rangeText 留空。用户明确给了一个数字区间并问范围内有哪些日程时，才把区间放进查询条件。已有日程和真实的剩余天数由浏览器获取，不作猜测。",
-  '输入「我的优酷会员还有30天到期」 → {"intent":"create","events":[{"source":"我的优酷会员还有30天到期","title":"优酷会员到期","titleParts":["优酷会员","到期"],"dateText":"还有30天到期","offset":{"durationText":"30天","direction":"after"}}]}。',
+  '输入「我的优酷会员还有30天到期」 → {"intent":"create","events":[{"source":"我的优酷会员还有30天到期","title":"优酷会员到期","titleParts":["优酷会员","到期"],"dateText":"还有30天到期","offset":{"durationText":"30天","direction":"after","basis":"remaining"},"category":"subscription","groupHints":["订阅","会员","续费"]}]}。',
   '输入「我的Codex还有几天到期」 → {"intent":"query","query":{"state":"due","answer":"remaining","terms":["Codex"]}}。',
   '输入「啥时候要续我的网盘会员」 → {"intent":"query","query":{"state":"due","answer":"remaining","terms":["网盘会员"]}}。',
   '输入「30天内有哪些订阅要到期？」 → {"intent":"query","query":{"scope":"active","state":"due","rangeText":"","durationText":"30天内","group":"","terms":["订阅"],"pinned":false,"unsupported":false}}。'
