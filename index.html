@@ -2126,7 +2126,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
             <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
           </div>
         </div>
-        <p class="ai-privacy">本次提交的文字或截图会发送给 DeepSeek。</p>
+        <p class="ai-privacy">常见的到期说法在本机识别，其余文字和截图会发送给 DeepSeek。</p>
         <p id="aiStatus" class="ai-status" role="status"></p>
         <div id="aiResults"></div>
       </section>
@@ -2268,7 +2268,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=2"></script>
+<script src="schedule-ai.js?v=3"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9555,7 +9555,7 @@ function aiOpen(){
   aiText.value = fvView && fvAiPlan ? fvAiPlan.input : "";
   aiPanel.hidden = false;
   aiFab.setAttribute("aria-expanded", "true");
-  aiKeyUI(!aiKey);
+  aiKeyUI(false);
   aiText.focus();
 }
 aiFab.addEventListener("click", function(){ srOpenLayer(true); });
@@ -9696,14 +9696,28 @@ function aiApplyFilter(plan){
   render();
   window.scrollTo(0, 0);
 }
+function aiShowDrafts(drafts){
+  aiRenderDrafts(drafts);
+  aiStatus.textContent = "已识别 " + drafts.length + " 条草稿";
+}
 aiRun.addEventListener("click", async function(){
-  if(!srAssistant) return;
+  if(!srAssistant || aiPending) return;
   var source = aiText.value.trim();
   if(!source){ aiStatus.textContent = "请输入要处理的内容"; aiText.focus(); return; }
   if(!window.ScheduleAI){ aiStatus.textContent = "AI 脚本未加载，请刷新网站后重试。"; return; }
+  var base = ymd(today());
+  var local = ScheduleAI.localDeadline(source, base);
+  if(local){
+    srAiPlan = null;
+    srRender();
+    aiText.blur();
+    aiKeyUI(false);
+    aiResults.replaceChildren();
+    aiShowDrafts([local]);
+    return;
+  }
   var controller = aiBegin("正在识别…");
   if(!controller) return;
-  var base = ymd(today());
   srAiPlan = null;
   srRender();
   aiText.blur();
@@ -9713,9 +9727,8 @@ aiRun.addEventListener("click", async function(){
     var intent = ScheduleAI.intent(data, source);
     if(intent === "create"){
       var drafts = ScheduleAI.drafts(data, source, base, allGroups());
-      if(!drafts.length) throw new Error("没有识别出有原文依据的日程，请改写后重试。");
-      aiRenderDrafts(drafts);
-      aiStatus.textContent = "已识别 " + drafts.length + " 条草稿";
+      if(!drafts.length) throw new Error("没能提取出可核对的草稿。可以补上事件名称和日期，或写明还有几天到期。");
+      aiShowDrafts(drafts);
       return;
     }
     if(!intent) throw new Error("请说明要新建、查询还是筛选日程。");

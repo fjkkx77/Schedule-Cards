@@ -8,10 +8,13 @@ const prompts = {
 };
 prompts.command = [
   "同一个日程入口可接受新建、查询、筛选和粘贴通知。先识别单一意图，再依照下方对应字段格式输出 JSON。",
-  "intent 总是 create、query、filter、unknown 之一。明确要求新建或陈述有日期的待办、通知归 create。询问目前已有的日程归 query。以筛选、过滤、只看、仅显示等方式明确要求限制当前视图归 filter。只按本次原文识别。修改、删除、归档、混合两种动作或无法判断归 unknown。",
-  "create 返回 {intent,events}，query 与 filter 返回 {intent,query}，unknown 仅返回 {intent}。不得编造原文或已有日程。下面两个格式的示例省略了 intent；实际输出必须加上 intent。",
+  "intent 总是 create、query、filter、unknown 之一。明确要求新建，或陈述带日期、相对日期、剩余时长的待办、到期事项、通知，归 create，句子可以没有「帮我建」等命令。询问已有日程归 query。以筛选、过滤、只看、仅显示等方式明确要求限制当前视图归 filter。修改、删除、归档、混合两种动作或无法判断归 unknown。",
+  "create 返回 {intent,events}，query 与 filter 返回 {intent,query}，unknown 仅返回 {intent}。不得编造原文或已有日程。",
   "create 字段规范：" + prompts.draft,
-  "query 和 filter 字段规范：" + prompts.query
+  "query 和 filter 字段规范：" + prompts.query,
+  "日程名称选原文中连续的一段。名称和动作之间如果夹了时间，取名称即可。不要拼接成原文没有的标题。剩余时长连同到期用词作为 dateText 原样摘录，浏览器会根据今天换算。",
+  '输入「我的优酷会员还有30天到期」 → {"intent":"create","events":[{"source":"我的优酷会员还有30天到期","title":"优酷会员","dateText":"还有30天到期","timeText":"","group":"","modeText":""}]}。',
+  '输入「30天内有哪些订阅要到期？」 → {"intent":"query","query":{"scope":"active","state":"due","rangeText":"","durationText":"30天内","group":"","terms":["订阅"],"pinned":false,"unsupported":false}}。'
 ].join("\n");
 
 module.exports = async function handler(req, res){

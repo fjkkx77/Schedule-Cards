@@ -1,0 +1,75 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const ai = require("../schedule-ai.js");
+
+const today = "2026-12-07";
+const membership = "我的优酷会员还有30天到期";
+
+test("one clear deadline produces a complete, unconfirmed countdown draft", () => {
+  assert.deepEqual(ai.localDeadline(membership, today), {
+    source: membership, title: "优酷会员到期", date: "2027-01-06",
+    time: "", group: "", mode: "down", warnings: [], excl: false
+  });
+  for(const [source, title, date] of [
+    ["优酷会员，还剩 三十天就要到期。", "优酷会员到期", "2027-01-06"],
+    ["我的云空间 ３０ 天之后失效", "云空间失效", "2027-01-06"],
+    ["两周后，驾照到期", "驾照到期", "2026-12-21"],
+    ["还有2个星期报销截止", "报销截止", "2026-12-21"],
+    ["距离租约结束还有30天", "租约结束", "2027-01-06"],
+    ["记录：优惠券还有0天到期", "优惠券到期", today],
+    ["保险还要两天才会到期", "保险到期", "2026-12-09"],
+    ["我的套餐B2还有30天到期", "套餐B2到期", "2027-01-06"],
+    ["套餐B2 30天后到期", "套餐B2到期", "2027-01-06"]
+  ]){
+    const draft = ai.localDeadline(source, today);
+    assert.deepEqual([draft?.title, draft?.date], [title, date], source);
+  }
+  assert.equal(ai.localDeadline("会员还有两天到期", "2028-02-28").date, "2028-03-01");
+});
+
+test("questions, actions and imprecise or compound dates skip local draft creation", () => {
+  for(const source of [
+    "优酷会员还有30天到期吗？", "哪些会员30天后到期", "我想查看优酷会员30天后到期",
+    "筛选30天内到期的订阅", "取消优酷会员30天后到期", "优酷会员原本还有30天到期",
+    "优酷会员没有30天到期", "优酷会员30天后不会到期", "优酷会员还有不到30天到期",
+    "网盘还有1.5天到期", "网盘三点五天后到期", "网盘还剩三点五天后到期", "网盘-1天后到期", "网盘还有3651天到期",
+    "优酷会员还有30天左右到期", "优酷会员30天后到期提前3天提醒我",
+    "优酷会员还有30天到期，网盘还有10天到期", "还有30天到期",
+    "报销还有30天到期，归到工作分组", "网盘还有30天到期，并且不含到期当天",
+    "今晚九点交报告", "12月20日交报告", "今天开始累计跑步"
+  ]){
+    assert.equal(ai.localDeadline(source, today), null, source);
+  }
+  assert.equal(ai.localDeadline("通知".repeat(3000), today), null);
+});
+
+test("source-supported model drafts can recover remaining days without accepting truncated numbers", () => {
+  const source = "请记录：" + membership + "，放进订阅分组";
+  const draft = dateText => ai.drafts({events:[{source, title:"优酷会员", dateText, group:"订阅"}]}, source, today, ["订阅"])[0];
+  for(const dateText of ["还有30天到期", "还有30天", "30天到期", "30天"]){
+    assert.equal(draft(dateText).date, "2027-01-06", dateText);
+    assert.equal(draft(dateText).group, "订阅");
+  }
+  for(const dateText of ["0天", "5天", "30天后", "2027-01-06"]){
+    assert.equal(draft(dateText).date, "", dateText);
+  }
+  const after = "报销30天后截止，放进工作分组";
+  assert.equal(ai.drafts({events:[{source:after,title:"报销",dateText:"0天后"}]}, after, today, [])[0].date, "");
+  assert.equal(ai.drafts({events:[{source,title:"优酷会员续费",dateText:"还有30天"}]}, source, today, []).length, 0);
+});
+
+test("ordinary dates, time, conflict checks and query filters keep their existing behavior", () => {
+  const source = "12月20日下午3点交报告";
+  const [draft] = ai.drafts({events:[{source, title:"交报告", dateText:"12月20日", timeText:"3点"}]}, source, today, []);
+  assert.deepEqual([draft.date, draft.time], ["2026-12-20", "15:00"]);
+  const conflict = "12月20日周五交报告";
+  const [conflicted] = ai.drafts({events:[{source:conflict,title:"交报告",dateText:"12月20日"}]}, conflict, today, []);
+  assert.deepEqual([conflicted.date, conflicted.warnings], ["", ["日期与星期不一致，请核对"]]);
+  assert.equal(ai.date("3天前", today), "2026-12-04");
+  assert.equal(ai.date("3周后", today), "2026-12-28");
+  const command = "筛选30天内到期的订阅";
+  const data = {intent:"filter", query:{state:"due", durationText:"30天内", terms:["订阅"]}};
+  assert.equal(ai.intent(data, command), "filter");
+  assert.equal(ai.query(data, command, today, []).duration, 30);
+  assert.equal(ai.intent({intent:"query"}, "下周有哪些日程？"), "query");
+});

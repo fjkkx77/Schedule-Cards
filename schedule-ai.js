@@ -18,6 +18,11 @@
     return m ? (m[1] ? DIGITS.indexOf(m[1]) : 1) * 10 + (m[2] ? DIGITS.indexOf(m[2]) : 0) : NaN;
   };
   const part = "[0-9〇零一二三四五六七八九十两]+";
+  const relativeUnit = "天|日|个?星期|周";
+  const remaining = "(?:还剩(?:下)?|还有|还要|还需|尚有|只剩|剩余|剩下)";
+  const deadline = "(?:到期|过期|截止|结束|失效)";
+  const soon = "(?:就(?:要|会)?|才(?:会)?|即将|将)?";
+  const remainingDeadline = "(" + remaining + ")(" + part + ")(" + relativeUnit + ")" + soon + "(" + deadline + ")";
   const iso = d => d.toISOString().slice(0, 10);
   function strictDate(year, month, day){
     if(!Number.isInteger(year) || year < 1900 || year > 2199 || !Number.isInteger(month) ||
@@ -30,6 +35,11 @@
     d.setUTCDate(d.getUTCDate() + days);
     return iso(d);
   }
+  function relativeDate(base, count, unit, sign = 1){
+    const n = integer(count);
+    if(!Number.isInteger(n) || n > 3650) return "";
+    return shift(base, n * (/天|日/.test(unit) ? 1 : 7) * sign);
+  }
   function monthRange(base, offset){
     const d = new Date(base + "T00:00:00Z");
     const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1));
@@ -41,16 +51,16 @@
     return shift(base, -(day + 6) % 7);
   }
   function date(text, base, direction){
-    const s = norm(text).replace(/^(?:截至|截止到|截止|从|到|于)/, "")
+    const normalized = norm(text);
+    const left = new RegExp("^" + remainingDeadline + "$").exec(normalized);
+    if(left) return relativeDate(base, left[2], left[3]);
+    const s = normalized.replace(/^(?:截至|截止到|截止|从|到|于)/, "")
       .replace(/(?:之前|以前|为止|前截止|截止)$/, "");
     let m;
     const offsets = {今天:0, 今日:0, 今早:0, 今晚:0, 昨天:-1, 昨日:-1, 昨晚:-1, 前天:-2, 明天:1, 明日:1, 明早:1, 明晚:1, 后天:2, 大后天:3};
     if(Object.hasOwn(offsets, s)) return shift(base, offsets[s]);
-    m = new RegExp("^(" + part + ")(天|周|个星期)(之?[前后])$").exec(s);
-    if(m){
-      const n = integer(m[1]);
-      return n <= 3650 ? shift(base, n * (m[2] === "天" ? 1 : 7) * (m[3].endsWith("前") ? -1 : 1)) : "";
-    }
+    m = new RegExp("^(" + part + ")(" + relativeUnit + ")(之?[前后])$").exec(s);
+    if(m) return relativeDate(base, m[1], m[2], m[3].endsWith("前") ? -1 : 1);
     m = /^(上上|下下|本|这|上|下)?(?:周|星期|礼拜)([一二三四五六日天])$/.exec(s);
     if(m){
       const week = {"上上":-2, "上":-1, "本":0, "这":0, "下":1, "下下":2};
@@ -133,6 +143,24 @@
     }
     return evidence;
   }
+  function draftDateEvidence(source, raw){
+    const evidence = dateEvidence(source, raw);
+    if(!evidence) return "";
+    const line = norm(source);
+    const at = line.indexOf(evidence);
+    // A quoted suffix like "0天后" in "30天后" is not a complete date.
+    const startsWithDuration = new RegExp("^" + part + "(?:" + relativeUnit + ")").test(evidence);
+    if(startsWithDuration && /[0-9〇零一二三四五六七八九十两点.负−-]$/.test(line.slice(0, at))) return "";
+    if(!startsWithDuration && !new RegExp("^" + remaining).test(evidence)) return evidence;
+    if(line.indexOf(evidence, at + 1) !== -1) return evidence;
+    for(const match of line.matchAll(new RegExp(remainingDeadline, "g"))){
+      const duration = match[2] + match[3];
+      if(match.index <= at && [match[0], match[1] + duration, duration, duration + match[4]].includes(evidence)){
+        if(at + evidence.length <= match.index + match[0].length) return match[0];
+      }
+    }
+    return evidence;
+  }
   function timeEvidence(source, raw){
     if(!quoted(source, raw)) return "";
     const evidence = norm(raw);
@@ -147,6 +175,37 @@
       : /:\d$/.test(evidence) ? /^\d/.exec(after)?.[0] || "" : "";
     return prefix + evidence + suffix;
   }
+  function localDeadline(input, base){
+    if(input.length > 320) return null;
+    const statement = input.trim().replace(/[。！!]+$/, "")
+      .replace(/^(?:(?:请|帮我|麻烦你?)+\s*)?(?:记下|记录|添加|新建|新增)[：:\s]*/, "");
+    // This path accepts one affirmative statement with one exact duration and one deadline.
+    if(/[；;。！？!\r\n：:?]|(?:提前|大约|大概|最[多少]|不到|超过|至少|[天周日]左右|不[会含算计]|分组|归到|放[在入进]|筛选|过滤|只看|有没有|哪[些几张个项]|什么|多久|是否|是不是|或是|如果|而且|同时|原本|本来|以为|提醒我|记得|每[周天日月年]|凌晨|[上下中]午|[早晚]上|农历|阴历)/.test(statement) ||
+       /^(?:(?:我想|我要)\s*)?(?:请|帮我|给我|查|找找|看看|搜(?:索|一下)|显示|列出|修改|更改|删除|取消|归档|延[长期]|推迟|等到|预计)/.test(statement)) return null;
+    const duration = "(?<number>[０-９0-9〇零一二三四五六七八九十两]+)\\s*(?<unit>" + relativeUnit + ")";
+    const left = remaining + "\\s*" + duration;
+    const after = duration + "之?后";
+    const gap = "\\s*[，,]?\\s*";
+    const subject = "(?<subject>[^，,]+?)";
+    const action = soon + "(?<action>" + deadline + ")";
+    const formats = [
+      subject + gap + left + "\\s*" + action,
+      subject + "(?<separator>" + gap + ")" + after + "\\s*" + action,
+      left + gap + subject + "\\s*" + action,
+      after + gap + subject + "\\s*" + action,
+      "距离" + subject + "(?<action>" + deadline + ")" + gap + left
+    ];
+    const fields = formats.map(format => new RegExp("^" + format + "$").exec(statement)?.groups).find(Boolean);
+    if(!fields) return null;
+    const {number, unit} = fields;
+    const title = fields.subject.trim().replace(/^我的\s*/, "").trim();
+    if(!title || title.length + fields.action.length > 240 ||
+       new RegExp(remaining + "|" + deadline + "|(?:[\\d０-９]+|[零一二三四五六七八九十两]+)[天周日月]").test(title)) return null;
+    if(fields.separator !== undefined && (/[.．+＋−-]$/.test(title) ||
+       (!fields.separator && /[\d０-９〇零一二三四五六七八九十两点]$/.test(title)))) return null;
+    const value = relativeDate(base, norm(number), unit);
+    return value ? {source:input, title:title + fields.action, date:value, time:"", group:"", mode:"down", warnings:[], excl:false} : null;
+  }
   function drafts(data, input, base, groups){
     if(!Array.isArray(data?.events)) return [];
     return data.events.slice(0, 16).flatMap(item => {
@@ -154,7 +213,7 @@
       const source = clean(item.source, 800);
       const title = clean(item.title, 240);
       if(!quoted(input, source) || !quoted(source, title)) return [];
-      const dateText = dateEvidence(source, clean(item.dateText, 50));
+      const dateText = draftDateEvidence(source, clean(item.dateText, 50));
       const timeText = timeEvidence(source, clean(item.timeText, 45));
       const groupText = clean(item.group, 50);
       const group = quoted(source, groupText) && /分组|归到|归入|归为|放进|放到|放入|放在/.test(source) ? groups.find(g => norm(g) === norm(groupText)) || "" : "";
@@ -252,5 +311,5 @@
     }
     return requested === "create" || requested === "query" || requested === "filter" ? requested : "";
   }
-  return {date, time, range, strictDate, drafts, query, norm, intent};
+  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent};
 });
