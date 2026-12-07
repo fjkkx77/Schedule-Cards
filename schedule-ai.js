@@ -1,0 +1,241 @@
+/* DeepSeek 找出原文中的词，日期、时刻和查询边界由这里计算。 */
+(function(root, factory){
+  if(typeof module === "object" && module.exports) module.exports = factory();
+  else root.ScheduleAI = factory();
+})(typeof globalThis === "object" ? globalThis : this, function(){
+  "use strict";
+
+  const WEEK = "日一二三四五六";
+  const DIGITS = "零一二三四五六七八九";
+  const clean = (value, max = 160) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const norm = value => value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const quoted = (source, value) => !!value && norm(source).includes(norm(value));
+  const integer = value => {
+    const s = value.replace(/两/g, "二").replace(/[〇○]/g, "零");
+    if(/^\d+$/.test(s)) return +s;
+    if(/^[零一二三四五六七八九]+$/.test(s)) return +[...s].map(ch => DIGITS.indexOf(ch)).join("");
+    const m = /^([一二三四五六七八九])?十([一二三四五六七八九])?$/.exec(s);
+    return m ? (m[1] ? DIGITS.indexOf(m[1]) : 1) * 10 + (m[2] ? DIGITS.indexOf(m[2]) : 0) : NaN;
+  };
+  const part = "[0-9〇零一二三四五六七八九十两]+";
+  const iso = d => d.toISOString().slice(0, 10);
+  function strictDate(year, month, day){
+    if(!Number.isInteger(year) || year < 1900 || year > 2199 || !Number.isInteger(month) ||
+       month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) return "";
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 ? iso(date) : "";
+  }
+  function shift(date, days){
+    const d = new Date(date + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return iso(d);
+  }
+  function monthRange(base, offset){
+    const d = new Date(base + "T00:00:00Z");
+    const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offset, 1));
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+    return [iso(start), iso(end)];
+  }
+  function monday(base){
+    const day = new Date(base + "T00:00:00Z").getUTCDay();
+    return shift(base, -(day + 6) % 7);
+  }
+  function date(text, base, direction){
+    const s = norm(text).replace(/^(?:截至|截止到|截止|从|到|于)/, "")
+      .replace(/(?:之前|以前|为止|前截止|截止)$/, "");
+    let m;
+    const offsets = {今天:0, 今日:0, 今早:0, 今晚:0, 昨天:-1, 昨日:-1, 昨晚:-1, 前天:-2, 明天:1, 明日:1, 明早:1, 明晚:1, 后天:2, 大后天:3};
+    if(Object.hasOwn(offsets, s)) return shift(base, offsets[s]);
+    m = new RegExp("^(" + part + ")(天|周|个星期)(之?[前后])$").exec(s);
+    if(m){
+      const n = integer(m[1]);
+      return n <= 3650 ? shift(base, n * (m[2] === "天" ? 1 : 7) * (m[3].endsWith("前") ? -1 : 1)) : "";
+    }
+    m = /^(上上|下下|本|这|上|下)?(?:周|星期|礼拜)([一二三四五六日天])$/.exec(s);
+    if(m){
+      const week = {"上上":-2, "上":-1, "本":0, "这":0, "下":1, "下下":2};
+      const day = (WEEK.indexOf(m[2] === "天" ? "日" : m[2]) + 6) % 7;
+      const value = shift(monday(base), (week[m[1]] || 0) * 7 + day);
+      if(m[1]) return value;
+      if(direction === "up" && value > base) return shift(value, -7);
+      return direction !== "up" && value < base ? shift(value, 7) : value;
+    }
+    m = /^(下个?月|本月|这个月|上个?月)?月?(?:底|末|最后一天)(?:前)?$/.exec(s);
+    if(m && s !== "底" && s !== "末") return monthRange(base, m[1]?.startsWith("下") ? 1 : m[1]?.startsWith("上") ? -1 : 0)[1];
+    m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+    if(m) return strictDate(+m[1], +m[2], +m[3]);
+    const y = +base.slice(0, 4);
+    const noYear = (month, day) => {
+      const value = strictDate(y, month, day);
+      if(!value) return "";
+      if(direction === "down" && value < base) return strictDate(y + 1, month, day);
+      if(direction === "up" && value > base) return strictDate(y - 1, month, day);
+      return value;
+    };
+    m = new RegExp("^(?:(" + part + "|明|今|去)年)?(" + part + ")月(" + part + ")(?:日|号)?(?:前)?$").exec(s);
+    if(m){
+      const year = m[1] ? m[1] === "明" ? y + 1 : m[1] === "去" ? y - 1 : m[1] === "今" ? y : integer(m[1]) : y;
+      return m[1] ? strictDate(year, integer(m[2]), integer(m[3])) : noYear(integer(m[2]), integer(m[3]));
+    }
+    m = /^(\d{1,2})[-/.](\d{1,2})$/.exec(s);
+    return m ? noYear(+m[1], +m[2]) : "";
+  }
+  function time(text){
+    const s = norm(text);
+    const match = new RegExp("^(凌晨|早晨|早上|上午|中午|下午|傍晚|晚上|晚间|夜间|夜里|今晚|明晚|昨晚|今早|明早|晚)?(" + part +
+      ")(?::(" + part + ")|[点时](?:(" + part + ")分?|(半|一刻|三刻))?)$").exec(s);
+    if(!match) return "";
+    let hour = integer(match[2]);
+    if(match[1] && (hour < 1 || hour > 12 && /早|凌晨|上午/.test(match[1]))) return "";
+    const minute = match[3] || match[4] ? integer(match[3] || match[4]) : ({半:30, 一刻:15, 三刻:45}[match[5]] || 0);
+    if(/[下午傍晚夜]/.test(match[1] || "") && !/上午/.test(match[1] || "") && hour < 12) hour += 12;
+    if(/早|凌晨|上午/.test(match[1] || "") && hour === 12) hour = 0;
+    if(!Number.isInteger(hour) || hour > 23 || minute > 59 || !Number.isInteger(minute)) return "";
+    return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+  }
+  function range(text, base){
+    const s = norm(text);
+    let m = /^(上上|下下|本|这|上|下)(?:周|星期|礼拜)$/.exec(s);
+    if(m){
+      const offsets = {"上上":-2, "上":-1, "本":0, "这":0, "下":1, "下下":2};
+      const start = shift(monday(base), offsets[m[1]] * 7);
+      return [start, shift(start, 6)];
+    }
+    m = /^(上个?|下个?|本|这(?:个)?)月$/.exec(s);
+    if(m) return monthRange(base, m[1].startsWith("下") ? 1 : m[1].startsWith("上") ? -1 : 0);
+    m = new RegExp("^(未来|接下来|往后|过去|最近|近)?(" + part + ")(天|日|周)(之?内)?$").exec(s);
+    if(m && (m[1] || m[4])){
+      const n = integer(m[2]) * (m[3] === "周" ? 7 : 1);
+      if(!Number.isInteger(n) || n > 3650) return null;
+      return /过去|最近|近/.test(m[1] || "") ? [shift(base, -n), base] : [base, shift(base, n)];
+    }
+    m = /^(.+?)(?:至|到|[~～—])(.+)$/.exec(s);
+    if(m){
+      const start = date(m[1], base);
+      let end = date(m[2], base);
+      const day = new RegExp("^(" + part + ")(?:日|号)$").exec(m[2]);
+      if(!end && start && day) end = strictDate(+start.slice(0, 4), +start.slice(5, 7), integer(day[1]));
+      return start && end && start <= end ? [start, end] : null;
+    }
+    const one = date(s, base);
+    return one ? [one, one] : null;
+  }
+  function dateEvidence(source, raw){
+    if(!quoted(source, raw)) return "";
+    const evidence = norm(raw);
+    const line = norm(source);
+    const before = line.slice(0, line.indexOf(evidence));
+    if(/^(?:周|星期|礼拜)/.test(evidence)){
+      return (/(上上|下下|上|下|本|这)$/.exec(before)?.[0] || "") + evidence;
+    }
+    if(new RegExp("^" + part + "月").test(evidence)){
+      return (new RegExp("(?:" + part + "|明|今|去)年$").exec(before)?.[0] || "") + evidence;
+    }
+    return evidence;
+  }
+  function timeEvidence(source, raw){
+    if(!quoted(source, raw)) return "";
+    const evidence = norm(raw);
+    const line = norm(source);
+    const at = line.indexOf(evidence);
+    const before = line.slice(0, at);
+    const after = line.slice(at + evidence.length);
+    const prefix = /^(?:\d|[零一二三四五六七八九十两])/.test(evidence) ?
+      /(?:凌晨|早晨|早上|上午|中午|下午|傍晚|晚上|晚间|夜间|夜里|今晚|明晚|昨晚|今早|明早)的?$/.exec(before)?.[0].replace(/的$/, "") || "" : "";
+    const suffix = /[点时]$/.test(evidence) ?
+      new RegExp("^(?:" + part + "分|半|一刻|三刻)").exec(after)?.[0] || ""
+      : /:\d$/.test(evidence) ? /^\d/.exec(after)?.[0] || "" : "";
+    return prefix + evidence + suffix;
+  }
+  function drafts(data, input, base, groups){
+    if(!Array.isArray(data?.events)) return [];
+    return data.events.slice(0, 16).flatMap(item => {
+      if(!item || typeof item !== "object") return [];
+      const source = clean(item.source, 800);
+      const title = clean(item.title, 240);
+      if(!quoted(input, source) || !quoted(source, title)) return [];
+      const dateText = dateEvidence(source, clean(item.dateText, 50));
+      const timeText = timeEvidence(source, clean(item.timeText, 45));
+      const groupText = clean(item.group, 50);
+      const group = quoted(source, groupText) && /分组|归到|归入|归为|放进|放到|放入|放在/.test(source) ? groups.find(g => norm(g) === norm(groupText)) || "" : "";
+      const modeText = clean(item.modeText, 60);
+      const mode = quoted(source, modeText) && /正数|累计|开始|起算/.test(modeText) ? "up"
+        : quoted(source, modeText) && /自动/.test(modeText) ? "auto" : "down";
+      let value = dateText && !/农历|阴历/.test(source) ? date(dateText, base, mode) : "";
+      const clock = timeText ? time(timeText) : "";
+      const warnings = [];
+      const weekday = /(星期|礼拜|周)([一二三四五六日天])/.exec(source);
+      if(value && weekday && !/周|星期|礼拜/.test(dateText)){
+        const actual = WEEK[new Date(value + "T00:00:00Z").getUTCDay()];
+        if(actual !== (weekday[2] === "天" ? "日" : weekday[2])){
+          value = "";
+          warnings.push("日期与星期不一致，请核对");
+        }
+      }
+      if(!value && !warnings.length) warnings.push("请选择日期");
+      if(value && value.slice(0, 4) !== base.slice(0, 4) && /^(?:\d{1,2}[-/.]\d{1,2}|[\d一二三四五六七八九十]+月)/.test(norm(dateText))) warnings.push("原文未写年份，请核对");
+      if(/每(?:天|日|周|星期|月|年)/.test(source)) warnings.push("请核对单次日程的日期");
+      const dateParts = source.match(/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[\d一二三四五六七八九十]+月[\d一二三四五六七八九十]+[日号]/g);
+      if(dateParts && new Set(dateParts.map(norm)).size > 1) warnings.push("同段原文有多个日期，请核对");
+      if((timeText || /\d{1,2}[:：]\d{1,2}|[上下中]午|[早晚]上|凌晨/.test(source)) && !clock) warnings.push("时刻待核对");
+      if(groupText && !group) warnings.push("请核对分组");
+      return [{source, title, date:value, time:clock, group, mode, warnings,
+        excl: mode !== "up" && /不含到期当天|不算到期当天|不计到期当天/.test(source)}];
+    });
+  }
+  function query(data, input, base, groups){
+    const q = data?.query;
+    if(!q || typeof q !== "object" || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(input)) return null;
+    const get = (v, max) => {
+      const text = clean(v, max);
+      if(text && !quoted(input, text)) throw new Error("查询条件缺少原文");
+      return text;
+    };
+    const stateLabels = {due:"倒数到期", up:"正数", overdue:"已过期"};
+    const stateEvidence = {due:/倒数|到期|截止|剩余|还剩/, up:/正数|累计|已经|开始/, overdue:/过期|逾期/};
+    const durationText = get(q.durationText, 50);
+    const rangeText = dateEvidence(input, get(q.rangeText, 90));
+    const groupText = get(q.group, 50);
+    const termList = Array.isArray(q.terms) ? q.terms.slice(0, 8) : [];
+    const terms = [...new Set(termList.map(term => get(term, 35)).filter(Boolean))];
+    const state = Object.hasOwn(stateLabels, q.state) ? q.state : "";
+    if(state && !stateEvidence[state].test(input)) return null;
+    if(/已过期|已经过期|逾期/.test(input) && state !== "overdue") return null;
+    if(/正数|已累计/.test(input) && state !== "up") return null;
+    if(/即将到期|内到期|倒数/.test(input) && state !== "due") return null;
+    const scope = q.scope === "archived" || q.scope === "all" ? q.scope : "active";
+    if(scope !== "active" && !/归档|所有范围|包括归档/.test(input)) return null;
+    if(/含归档|包括归档|含已归档/.test(input) && scope !== "all") return null;
+    if(/归档区|已归档/.test(input) && !/未归档/.test(input) && scope === "active") return null;
+    const pinned = q.pinned === true;
+    if(pinned !== /置顶/.test(input) || /未置顶|不置顶/.test(input)) return null;
+    const dates = rangeText ? range(rangeText, base) : null;
+    if(rangeText && !dates) return null;
+    const weekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(input);
+    if(dates && dates[0] === dates[1] && weekday && !/周|星期|礼拜/.test(rangeText) &&
+       WEEK[new Date(dates[0] + "T00:00:00Z").getUTCDay()] !== (weekday[1] === "天" ? "日" : weekday[1])) return null;
+    if(!dates && /今天|明天|后天|昨天|前天|[上下本这](?:个?月|周|星期)|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(input)) return null;
+    if(!dates && !durationText && new RegExp(part + "(天|日|周)(之?内|以内)").test(input)) return null;
+    let duration = null;
+    if(durationText){
+      const raw = norm(durationText);
+      if(/[.负−-]/.test(raw)) return null;
+      const match = new RegExp("(" + part + ")(天|日|周)").exec(raw);
+      if(!match || (state !== "due" && state !== "up")) return null;
+      duration = integer(match[1]) * (match[2] === "周" ? 7 : 1);
+      if(!Number.isInteger(duration) || duration > 3650) return null;
+    }
+    if(!state && !dates && duration === null && !groupText && !terms.length && !pinned && scope === "active" &&
+       !/全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(input))) return null;
+    const group = groupText ? groups.find(g => norm(g) === norm(groupText)) || groupText : "";
+    const labels = [];
+    if(scope !== "active") labels.push(scope === "archived" ? "归档区" : "含归档");
+    if(state) labels.push(stateLabels[state] + (duration === null ? "" : " " + duration + " 天内"));
+    if(dates) labels.push(dates[0] === dates[1] ? dates[0] : dates.join(" 至 "));
+    if(group) labels.push("分组 " + group);
+    if(terms.length) labels.push(terms.join("、"));
+    if(pinned) labels.push("已置顶");
+    return {scope, state, dates, duration, group, terms, pinned, summary:labels.join(" · ") || "全部未归档日程"};
+  }
+  return {date, time, range, strictDate, drafts, query, norm};
+});
