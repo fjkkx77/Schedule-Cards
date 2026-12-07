@@ -902,7 +902,7 @@ body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head{p
 .empty p{margin:0 0 4px;font-size:15px}
 
 /* ============ 悬浮新增按钮 ============ */
-.fab{
+.fab,.ai-fab{
   position:fixed;
   /* 宽屏上放在内容列**外面**的空白里：按钮左边缘距列右边缘 16px，既不压住卡片，
      也不会缩到屏幕角落。算式：右边距 = 半屏 - 300(半列宽) - 58(按钮宽) - 16(间距) = 50vw - 374px。
@@ -1674,10 +1674,13 @@ body.sel-mode .row .row-main{padding-left:48px}
 /* AI 工具沿用本站主题、按钮和滚动容器。 */
 .ai-entry{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:var(--surface-2);color:var(--text);font:inherit;font-size:14px;font-weight:750}
 .ai-entry[aria-expanded="true"]{box-shadow:inset 0 0 0 1px var(--line);color:var(--lsw-pin-fg)}
-.ai-launch{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
-.ai-search-slot{margin-block-end:10px}
+#aiFab{bottom:calc(86px + var(--safe-b));background:var(--surface);color:var(--lsw-pin-fg);box-shadow:var(--shadow-sm);font-size:17px;font-weight:850}
+body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
+#aiFab:focus-visible{outline:2px solid #2f86f6;outline-offset:3px}
+#aiHeading{flex:1;margin:0;color:var(--text);font-size:19px;font-weight:800}
+#aiPanel{margin:8px 0 12px}
 .ai-panel,.ai-draft{display:grid;gap:9px;min-width:0;margin:8px 0 0;padding:12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
-.ai-panel[hidden],.ai-panel [hidden],#fvStandard[hidden],#fvAiActive[hidden],#fAiLaunch[hidden]{display:none!important}
+.ai-panel[hidden],.ai-panel [hidden],#fvStandard[hidden],#fvAiActive[hidden],#aiHeading[hidden],#aiFab[hidden]{display:none!important}
 .ai-panel label,.ai-draft-fields label{font-size:13px;color:var(--text-2);font-weight:700}
 .ai-panel textarea,.ai-panel input:not([type=checkbox]):not([type=file]){display:block;width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--text);font:inherit;font-size:16px}
 .ai-panel textarea{resize:vertical}
@@ -1702,8 +1705,6 @@ body.sel-mode .row .row-main{padding-left:48px}
 .ai-file:has(input:disabled){opacity:.55;cursor:default}
 #aiResults>.btn,#fvAiActive{margin-top:8px}
 .ai-result-head{margin:8px 0}
-#mask.ai-keyboard{padding-bottom:var(--ai-inset)}
-#mask.ai-keyboard #form{max-height:calc(var(--ai-height) - 12px)}
 </style>
 </head>
 <body>
@@ -1779,8 +1780,6 @@ body.sel-mode .row .row-main{padding-left:48px}
     <button type="button" class="od-done" id="fvDone">完成</button>
   </div>
   <div class="fv-ctl" id="fvCtl" hidden>
-    <div class="ai-launch"><button type="button" class="ai-entry" id="fvAiBtn" aria-controls="aiPanel" aria-expanded="false">AI 筛选</button></div>
-    <div id="fvAiSlot"></div>
     <div id="fvAiActive" class="ai-result-head" hidden><p class="ai-meta" id="fvAiSummary"></p><button type="button" class="ai-entry" id="fvAiClear">清除 AI 筛选</button></div>
     <div id="fvStandard">
     <div class="seg fv-tabs" role="group" aria-label="筛选哪一类">
@@ -1829,6 +1828,7 @@ body.sel-mode .row .row-main{padding-left:48px}
 
 <div class="ptr" id="ptr" aria-hidden="true"><span class="ptr-c">↓</span></div>
 
+<button type="button" class="ai-fab" id="aiFab" aria-label="AI 日程" aria-haspopup="dialog" aria-controls="srMask" aria-expanded="false">AI</button>
 <button class="fab" id="addBtn" aria-label="新增日程">＋</button>
 
 <!-- 菜单 -->
@@ -1986,8 +1986,7 @@ body.sel-mode .row .row-main{padding-left:48px}
     <div class="field">
       <label for="fTitle">事件名称</label>
       <textarea id="fTitle" rows="1" placeholder="例如：回家过年啦" autocomplete="off" enterkeyhint="done"></textarea>
-      <div class="ai-launch" id="fAiLaunch"><button type="button" class="ai-entry" id="fAiBtn" aria-controls="aiPanel" aria-expanded="false">AI 填日程</button><span class="ai-meta ai-applied" id="fAiApplied" role="status"></span></div>
-      <div id="fAiSlot"></div>
+      <p class="ai-meta ai-applied" id="fAiApplied" role="status"></p>
     </div>
 
     <div class="field">
@@ -2106,10 +2105,32 @@ body.sel-mode .row .row-main{padding-left:48px}
       <input type="search" id="srInput" placeholder="搜索日程、备注、分组" autocomplete="off" enterkeyhint="search" aria-label="搜索">
       <button type="button" class="sr-clear" id="srClear" aria-label="清空" hidden>✕</button>
     </label>
+    <h2 id="aiHeading" hidden>AI 日程</h2>
     <button type="button" class="sr-cancel" id="srCancel">取消</button>
   </div></div>
   <div class="sr-list" id="srList">
-    <div class="sr-in ai-search-slot"><button type="button" class="ai-entry" id="srAiBtn" aria-controls="aiPanel" aria-expanded="false">AI 查询</button><div id="srAiSlot"></div></div>
+    <div class="sr-in">
+      <section id="aiPanel" class="ai-panel" aria-label="DeepSeek 日程助手" hidden>
+        <label for="aiText">用一句话新建、查询或筛选日程</label>
+        <textarea id="aiText" rows="3" maxlength="6000" autocomplete="off" spellcheck="false" placeholder="例如：下周有哪些日程？"></textarea>
+        <div class="ai-tools">
+          <button type="button" id="aiRun" class="btn primary">发送</button>
+          <span id="aiImageTools"><label class="ai-entry ai-file">识别截图<input type="file" id="aiFile" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="选择要识别的截图"></label></span>
+          <button type="button" id="aiChangeKey" class="ai-entry">填写密钥</button>
+        </div>
+        <div id="aiKeyBox" class="ai-key" hidden>
+          <label for="aiKeyInput">DeepSeek API 密钥</label>
+          <input id="aiKeyInput" type="password" placeholder="sk-…" maxlength="123" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="ai-tools">
+            <button type="button" id="aiSaveKey" class="btn">保存到本机</button>
+            <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
+          </div>
+        </div>
+        <p class="ai-privacy">本次提交的文字或截图会发送给 DeepSeek。</p>
+        <p id="aiStatus" class="ai-status" role="status"></p>
+        <div id="aiResults"></div>
+      </section>
+    </div>
     <div class="sr-in" id="srIn"></div>
   </div>
 </div>
@@ -2246,28 +2267,8 @@ body.sel-mode .row .row-main{padding-left:48px}
   </div>
 </div>
 
-<section id="aiPanel" class="ai-panel" aria-label="DeepSeek 日程助手" hidden>
-  <label for="aiText" id="aiInputLabel"></label>
-  <textarea id="aiText" autocomplete="off" spellcheck="false"></textarea>
-  <div class="ai-tools">
-    <button type="button" id="aiRun" class="btn primary"></button>
-    <span id="aiImageTools"><label class="ai-entry ai-file">识别截图<input type="file" id="aiFile" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="选择要识别的截图"></label></span>
-    <button type="button" id="aiChangeKey" class="ai-entry">填写密钥</button>
-    <button type="button" id="aiHide" class="ai-entry">收起</button>
-  </div>
-  <div id="aiKeyBox" class="ai-key" hidden>
-    <label for="aiKeyInput">DeepSeek API 密钥</label>
-    <input id="aiKeyInput" type="password" placeholder="sk-…" maxlength="123" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <div class="ai-tools">
-      <button type="button" id="aiSaveKey" class="btn">保存到本机</button>
-      <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
-    </div>
-  </div>
-  <p class="ai-privacy">本次提交的文字或截图会发送给 DeepSeek。</p>
-  <p id="aiStatus" class="ai-status" role="status"></p>
-  <div id="aiResults"></div>
-</section>
-<script src="schedule-ai.js?v=1"></script>
+
+<script src="schedule-ai.js?v=2"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -3345,7 +3346,8 @@ function renderNow(){
   document.body.classList.toggle("fv-mode", fvView);
   document.getElementById("fvHead").hidden = !fvView;
   document.getElementById("fvCtl").hidden = !fvView;
-  if(!fvView){ fvAiPlan = null; aiClose("filter"); }
+  if(!fvView) fvAiPlan = null;
+  document.getElementById("aiFab").hidden = odView || arView || scView || selMode;
   var cbarFvBtn = document.getElementById("cbarFvBtn");
   if(cbarFvBtn) cbarFvBtn.setAttribute("aria-pressed", fvView ? "true" : "false");
   var odN = (odView || arView || fvView) ? 0 : overdueEvents(t).length;
@@ -5766,7 +5768,6 @@ function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ �
   var fz = document.getElementById("fFreeze");
   fz.hidden = !formFreeze;
   fz.textContent = formFreeze ? "已归档 · 这里的时间都停在 " + arStamp(formFreeze) + "（归档那一刻）。可以照常修改，保存后它还在归档区。" : "";
-  document.getElementById("fAiLaunch").hidden = !!ev;
   aiApplied.textContent = "";
   fTitle.value = ev ? (ev.title || "") : "";
   /* iOS 上空的 date 控件是完全空白的一个图标，所以永远给个默认值 */
@@ -5823,7 +5824,6 @@ function focusNewTitle(){
   try{ fTitle.focus(opt); }catch(e){}
 }
 function closeForm(){
-  aiClose("draft");
   stopCountdown();
   formFreeze = 0;
   mask.hidden = true;
@@ -8251,38 +8251,46 @@ async function syncShort(){
      点归档的＝进归档区、同样指出来；点分组＝同上面的跳过去
    弹层三件事（记忆 feedback_overlay_scroll_keyboard）：拦背景穿透、整层对齐可见区域（键盘弹出也不穿模）、点按钮的同一拍里 focus。
    不进浏览器历史：主屏幕 App 没有返回手势，进出都靠「取消」 */
-var srOpen = false, srPrevOverflow = "", srPending = null, srScrollY = 0;
+var srOpen = false, srAssistant = false, srPrevOverflow = "", srPending = null, srScrollY = 0;
 var srOpenCount = 0, srCancelGroupFlash = null;
 var srMask = document.getElementById("srMask"), srList = document.getElementById("srList"), srIn = document.getElementById("srIn");
 var srInput = document.getElementById("srInput"), srBarEl = document.getElementById("srBar"), srClearBtn = document.getElementById("srClear");
-function srOpenLayer(){
+function srOpenLayer(assistant){
   if(srOpen) return;
   srOpenCount++;
   if(srCancelGroupFlash) srCancelGroupFlash();
   srOpen = true;
+  srAssistant = assistant === true;
   closeMenu();
   lswClose(false);
   srInput.value = "";
+  srInput.closest(".sr-field").hidden = srAssistant;
+  document.getElementById("aiHeading").hidden = !srAssistant;
+  document.getElementById("srCancel").textContent = srAssistant ? "关闭" : "取消";
+  srMask.setAttribute("aria-label", srAssistant ? "AI 日程" : "搜索日程");
   srMask.hidden = false;
   srBarEl.classList.remove("scrolled");
-  srScrollY = window.scrollY;             /* iPhone 聚焦输入框时可能顺手把底下的主页滚走：关掉时放回来 */
+  srScrollY = window.scrollY;
   srPrevOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
   srRender();
   srList.scrollTop = 0;
-  try{ srInput.focus(); }catch(e){}       /* 同一拍里 focus，iPhone 才弹键盘 */
+  if(srAssistant) aiOpen();
+  else srInput.focus();
   srFit();
 }
 function srClose(){
   if(!srOpen) return;
-  srOpen = false;
-  aiClose("query");
-  srAiPlan = null;
+  var wasAssistant = srAssistant;
+  srOpen = srAssistant = false;
+  if(wasAssistant) aiClose();
   if(document.activeElement === srInput) srInput.blur();
+  srAiPlan = null;
   srMask.hidden = true;
   srMask.style.top = srMask.style.height = srMask.style.bottom = "";
   document.body.style.overflow = srPrevOverflow;
   if(Math.abs(window.scrollY - srScrollY) > 1) window.scrollTo(0, srScrollY);
+  if(wasAssistant && !aiFab.hidden) aiFab.focus({preventScroll:true});
 }
 /* 整层对齐「眼睛看得见的那块」（visualViewport）：键盘弹出时 iPhone 会缩小、下移可见区域，
    fixed 的 inset:0 跟的是布局视口，不跟着动，就会露出主页（用户截图）。键盘后面那截由 ::after 垫底色 */
@@ -8313,6 +8321,13 @@ document.addEventListener("touchmove", function(e){
   var t = e.touches[0]; if(!t) return;
   if(Math.abs(t.clientY - srGuardY0) > 8 && document.activeElement === srInput) srInput.blur();
   var n = document.elementFromPoint(t.clientX, t.clientY);
+  if(n === aiText && srAssistant){
+    var innerDy = t.clientY - srGuardY;
+    if(innerDy < 0 && aiText.scrollTop + aiText.clientHeight < aiText.scrollHeight - 1 || innerDy > 0 && aiText.scrollTop > 0){
+      srGuardY = t.clientY;
+      return;
+    }
+  }
   var canScroll = !!(n && srList.contains(n) && srList.scrollHeight > srList.clientHeight + 1);
   /* 列表外（顶上搜索栏）或列表本身滚不动：一律拦，起手 4px 内也拦——iOS 回弹一旦开始，后面的 touchmove 就不可取消了
      （同下拉关闭弹窗那段的做法；代码审查 2026-10-18 指出） */
@@ -8393,6 +8408,7 @@ function srRender(){
   srIn.innerHTML = "";
   var raw = srInput.value;
   srClearBtn.hidden = !raw;
+  if(srAssistant && !srAiPlan) return;
   var words = srAiPlan ? srAiPlan.terms.map(function(w){ return w.toLowerCase(); }) : raw.toLowerCase().split(/\s+/).filter(Boolean);
   var sorted = sortedEvents();
   var dir = srDirectory(sorted);
@@ -8442,8 +8458,8 @@ function srRender(){
       .sort(function(a, b){ return String(a.date).localeCompare(String(b.date)) || fvTie(a, b); });
     var head = aiEl("div", "ai-result-head");
     head.append(aiEl("p", "ai-meta", "符合条件 " + list.length + " 条 · " + plan.summary),
-      aiButton("在筛选页查看", "ai-entry", function(){ srClose(); enterFv(); fvAiPlan = plan; render(); }),
-      aiButton("清除查询", "ai-entry", function(){ srAiPlan = null; srRender(); }));
+      aiButton("在筛选页查看", "ai-entry", function(){ aiApplyFilter(plan); }),
+      aiButton("清除查询", "ai-entry", function(){ srAiPlan = null; srRender(); aiText.focus(); }));
     srIn.append(head);
     if(list.length) srSection("查询结果", list.map(function(ev){ return evRow(ev, isArchived(ev)); }));
     else srIn.append(aiEl("p", "sr-tip", "没有找到符合这些条件的日程。"));
@@ -9499,14 +9515,9 @@ var aiRun = document.getElementById("aiRun"), aiStatus = document.getElementById
 var aiResults = document.getElementById("aiResults"), aiFile = document.getElementById("aiFile");
 var aiKeyBox = document.getElementById("aiKeyBox"), aiKeyInput = document.getElementById("aiKeyInput");
 var aiChangeKey = document.getElementById("aiChangeKey"), aiApplied = document.getElementById("fAiApplied");
-var aiMode = "", aiPending = null, srAiPlan = null;
+var aiFab = document.getElementById("aiFab"), aiPending = null, srAiPlan = null;
 var AI_KEY_STORAGE = "schedule-cards-deepseek-device-v1", aiKey = "";
 try{ aiKey = localStorage.getItem(AI_KEY_STORAGE) || ""; }catch(e){}
-var aiEntries = {
-  draft:{button:"fAiBtn", slot:"fAiSlot", label:"日程内容", action:"生成草稿", placeholder:"例如：12 月 20 日下午 3 点交报告"},
-  query:{button:"srAiBtn", slot:"srAiSlot", label:"想查哪些日程？", action:"查询", placeholder:"例如：下周有哪些日程？"},
-  filter:{button:"fvAiBtn", slot:"fvAiSlot", label:"想筛选哪些日程？", action:"应用筛选", placeholder:"例如：接下来 14 天内到期的订阅"}
-};
 function aiEl(tag, className, text){
   var node = document.createElement(tag);
   if(className) node.className = className;
@@ -9529,66 +9540,36 @@ function aiBusy(on){
   aiRun.disabled = aiFile.disabled = aiText.readOnly = aiChangeKey.disabled = on;
   aiPanel.setAttribute("aria-busy", String(on));
 }
-function aiClose(mode, restore){
-  if(aiMode !== mode || !mode) return;
+function aiClose(){
   if(aiPending) aiPending.abort();
   aiPending = null;
   aiBusy(false);
+  if(aiPanel.contains(document.activeElement)) document.activeElement.blur();
   aiPanel.hidden = true;
+  aiFab.setAttribute("aria-expanded", "false");
   aiText.value = aiFile.value = aiStatus.textContent = "";
   aiResults.replaceChildren();
   aiKeyUI(false);
-  aiMode = "";
-  aiFitDraft();
-  var trigger = document.getElementById(aiEntries[mode].button);
-  trigger.setAttribute("aria-expanded", "false");
-  if(restore) trigger.focus({preventScroll:true});
 }
-function aiFitDraft(){
-  var viewport = window.visualViewport, input = document.activeElement;
-  var focused = aiMode === "draft" && !mask.hidden && aiPanel.contains(input) && input.matches("textarea,input");
-  var inset = focused && viewport && viewport.scale < 1.05 ? Math.round(window.innerHeight - viewport.height - viewport.offsetTop) : 0;
-  if(inset < 80){
-    mask.classList.remove("ai-keyboard");
-    mask.style.removeProperty("--ai-inset");
-    mask.style.removeProperty("--ai-height");
-    return;
-  }
-  mask.style.setProperty("--ai-inset", inset + "px");
-  mask.style.setProperty("--ai-height", Math.round(viewport.height) + "px");
-  mask.classList.add("ai-keyboard");
-  var bounds = input.getBoundingClientRect(), sheet = form.getBoundingClientRect();
-  if(bounds.bottom > sheet.bottom - 16) form.scrollTop += bounds.bottom - sheet.bottom + 16;
-  else if(bounds.top < sheet.top + 12) form.scrollTop -= sheet.top + 12 - bounds.top;
-}
-aiPanel.addEventListener("focusin", aiFitDraft);
-aiPanel.addEventListener("focusout", function(){ requestAnimationFrame(aiFitDraft); });
-if(window.visualViewport){
-  visualViewport.addEventListener("resize", aiFitDraft);
-  visualViewport.addEventListener("scroll", aiFitDraft);
-}
-function aiOpen(mode){
-  if(aiMode === mode){ aiClose(mode, true); return; }
-  if(aiMode) aiClose(aiMode);
-  aiMode = mode;
-  var entry = aiEntries[mode];
-  document.getElementById(entry.slot).appendChild(aiPanel);
-  document.getElementById(entry.button).setAttribute("aria-expanded", "true");
-  document.getElementById("aiInputLabel").textContent = entry.label;
-  aiText.placeholder = entry.placeholder;
-  aiText.value = mode === "query" && srAiPlan ? srAiPlan.input : mode === "filter" && fvAiPlan ? fvAiPlan.input : "";
-  aiText.maxLength = mode === "draft" ? 6000 : 300;
-  aiText.rows = mode === "draft" ? 3 : 2;
-  aiRun.textContent = entry.action;
-  document.getElementById("aiImageTools").hidden = mode !== "draft";
+function aiOpen(){
+  aiText.value = fvView && fvAiPlan ? fvAiPlan.input : "";
   aiPanel.hidden = false;
+  aiFab.setAttribute("aria-expanded", "true");
   aiKeyUI(!aiKey);
   aiText.focus();
 }
-Object.keys(aiEntries).forEach(function(mode){
-  document.getElementById(aiEntries[mode].button).addEventListener("click", function(){ aiOpen(mode); });
+aiFab.addEventListener("click", function(){ srOpenLayer(true); });
+srMask.addEventListener("keydown", function(e){
+  if(!srAssistant || e.key !== "Tab") return;
+  var controls = Array.from(srMask.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea, a[href]"))
+    .filter(function(el){ return el.getClientRects().length && el.tabIndex >= 0; });
+  if(!controls.length) return;
+  var at = controls.indexOf(document.activeElement);
+  if(at < 0 || (e.shiftKey ? at === 0 : at === controls.length - 1)){
+    e.preventDefault();
+    controls[e.shiftKey ? controls.length - 1 : 0].focus();
+  }
 });
-document.getElementById("aiHide").addEventListener("click", function(){ aiClose(aiMode, true); });
 aiChangeKey.addEventListener("click", function(){
   aiKeyUI(aiKeyBox.hidden);
   if(!aiKeyBox.hidden) aiKeyInput.focus();
@@ -9676,7 +9657,7 @@ function aiError(controller, error){
 aiFile.addEventListener("change", async function(){
   var file = aiFile.files[0];
   aiFile.value = "";
-  if(!file || aiMode !== "draft") return;
+  if(!file || !srAssistant) return;
   var controller = aiBegin("正在识别截图…");
   if(!controller) return;
   try{
@@ -9688,54 +9669,69 @@ aiFile.addEventListener("change", async function(){
     if(!content) throw new Error("没有读到截图里的文字，可以裁剪图片后重试。");
     if(content.length > 6000) throw new Error("截图文字较长，请裁剪后重试。");
     aiText.value = content;
-    aiStatus.textContent = "截图文字已填入，请核对日期和时刻，再生成草稿。";
+    srAiPlan = null;
+    srRender();
+    aiStatus.textContent = "截图文字已填入，请核对后发送。";
   }catch(error){ aiError(controller, error); }
   finally{ aiFinish(controller); }
 });
 aiText.addEventListener("input", function(){
+  if(srAiPlan){ srAiPlan = null; srRender(); }
   aiResults.replaceChildren();
   aiStatus.textContent = "";
 });
 [aiText, aiKeyInput].forEach(function(field){
   field.addEventListener("keydown", function(e){
     if(e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
-    if(field === aiKeyInput || aiMode !== "draft" || e.ctrlKey || e.metaKey){
+    if(field === aiKeyInput || e.ctrlKey || e.metaKey){
       e.preventDefault();
       (field === aiKeyInput ? document.getElementById("aiSaveKey") : aiRun).click();
     }
   });
 });
+function aiApplyFilter(plan){
+  srClose();
+  enterFv();
+  fvAiPlan = plan;
+  render();
+  window.scrollTo(0, 0);
+}
 aiRun.addEventListener("click", async function(){
+  if(!srAssistant) return;
   var source = aiText.value.trim();
   if(!source){ aiStatus.textContent = "请输入要处理的内容"; aiText.focus(); return; }
   if(!window.ScheduleAI){ aiStatus.textContent = "AI 脚本未加载，请刷新网站后重试。"; return; }
   var controller = aiBegin("正在识别…");
   if(!controller) return;
-  var mode = aiMode, base = ymd(today());
+  var base = ymd(today());
+  srAiPlan = null;
+  srRender();
   aiText.blur();
   try{
-    var data = await aiRequest(mode === "draft" ? "draft" : "query", {text:source}, controller);
+    var data = await aiRequest("command", {text:source}, controller);
     if(aiPending !== controller) return;
-    if(mode === "draft"){
+    var intent = ScheduleAI.intent(data, source);
+    if(intent === "create"){
       var drafts = ScheduleAI.drafts(data, source, base, allGroups());
       if(!drafts.length) throw new Error("没有识别出有原文依据的日程，请改写后重试。");
       aiRenderDrafts(drafts);
       aiStatus.textContent = "已识别 " + drafts.length + " 条草稿";
-    }else{
-      var plan;
-      try{ plan = ScheduleAI.query(data, source, base, allGroups()); }catch(e){}
-      if(!plan) throw new Error("这句话还不能转成明确条件，请补充日期、关键词或分组。");
-      plan.input = source;
-      if(mode === "query"){
-        srAiPlan = plan;
-        aiClose(mode, true);
-        srRender();
-        srList.scrollTop = 0;
-      }else{
-        fvAiPlan = plan;
-        aiClose(mode, true);
-        render();
-      }
+      return;
+    }
+    if(!intent) throw new Error("请说明要新建、查询还是筛选日程。");
+    var plan;
+    try{ plan = ScheduleAI.query(data, source, base, allGroups()); }catch(e){}
+    if(!plan) throw new Error("这句话还不能转成明确条件，请补充日期、关键词或分组。");
+    plan.input = source;
+    if(intent === "filter"){ aiApplyFilter(plan); return; }
+    srAiPlan = plan;
+    aiStatus.textContent = "";
+    srRender();
+    if(srIn.firstElementChild){
+      var result = srIn.firstElementChild;
+      result.tabIndex = -1;
+      result.focus({preventScroll:true});
+      srList.scrollTop += result.getBoundingClientRect().top - srList.getBoundingClientRect().top - 8;
     }
   }catch(error){ aiError(controller, error); }
   finally{ aiFinish(controller); }
@@ -9748,7 +9744,9 @@ function aiDraftKey(draft){
   return JSON.stringify([ScheduleAI.norm(draft.title || ""), draft.date, draft.time || ""]);
 }
 function aiApplyDraft(draft){
-  if(mask.hidden || editingId || aiMode !== "draft") return;
+  if(!srAssistant) return;
+  srClose();
+  openForm(null);
   fTitle.value = draft.title;
   fitTextarea(fTitle);
   form.querySelector('input[name="mode"][value="' + draft.mode + '"]').checked = true;
@@ -9761,7 +9759,6 @@ function aiApplyDraft(draft){
     groupPick = draft.group;
     syncGroupUI();
   }
-  aiClose("draft", true);
   aiApplied.textContent = draft.warnings.length ? "草稿已填入 · " + draft.warnings.join("、") : "草稿已填入，可修改后保存";
 }
 function aiRenderDrafts(drafts){
@@ -9776,26 +9773,22 @@ function aiRenderDrafts(drafts){
   var entries = [];
   var existing = new Set(liveEvents().map(aiDraftKey));
   var saveMany = aiButton("保存所选日程", "btn primary", function(){
-    if(mask.hidden || editingId || aiMode !== "draft") return;
+    if(!srAssistant) return;
     var selected = entries.filter(function(entry){ return entry.check.checked && !entry.check.disabled; });
-    var manualDraft = formSnap() !== formOrig;
     var unique = new Set(liveEvents().map(aiDraftKey)), groups = allGroups(), saved = 0, now = Date.now();
     selected.forEach(function(entry){
       var d = entry.draft, key = aiDraftKey(d);
       if(unique.has(key)) return;
       unique.add(key);
       addSchedule({title:d.title, date:d.date, time:d.time, mode:d.mode,
-        group: groups.indexOf(d.group) === -1 ? "" : d.group, color:pickedColor(), pinned:false, excl:d.excl}, now);
+        group: groups.indexOf(d.group) === -1 ? "" : d.group, color:COLORS[0], pinned:false, excl:d.excl}, now);
       saved++;
     });
     if(!saved){ aiStatus.textContent = "所选日程已经存在。"; return; }
     pruneExpanded();
     save();
     queueSync();
-    if(manualDraft){
-      aiClose("draft", true);
-      aiApplied.textContent = "已添加 " + saved + " 条，当前表单可继续编辑";
-    }else closeForm();
+    srClose();
     render();
     notify("已添加 " + saved + " 条日程", selected.length > saved ? "已跳过重复日程。" : "");
   });
@@ -9866,7 +9859,7 @@ function aiMatches(ev, t, plan){
 document.getElementById("fvAiClear").addEventListener("click", function(){
   fvAiPlan = null;
   render();
-  document.getElementById("fvAiBtn").focus({preventScroll:true});
+  aiFab.focus({preventScroll:true});
 });
 
 /* ================= 启动 ================= */

@@ -237,5 +237,20 @@
     if(pinned) labels.push("已置顶");
     return {scope, state, dates, duration, group, terms, pinned, summary:labels.join(" · ") || "全部未归档日程"};
   }
-  return {date, time, range, strictDate, drafts, query, norm};
+  function intent(data, input){
+    const requested = data?.intent;
+    const command = norm(input).replace(/^(?:请|帮我|麻烦|给我|我想|能否|可以)+/, "");
+    if(/^(?:删除|删掉|修改|更改|编辑|取消|归档)/.test(command) && !/^归档区/.test(command)) return "";
+    if(/^(?:筛选|过滤|只看|仅看|仅显示|只显示)/.test(command)){
+      return requested === "filter" || requested === "query" ? "filter" : "";
+    }
+    if(/^(?:创建|新建|新增|添加|记下|记录|建一条|安排)/.test(command)){
+      return requested === "create" ? "create" : "";
+    }
+    if(/^(?:查|找|看|列出|显示|有没有|有哪些)|(?:有哪些|有什么|有没有)(?:日程|安排|事项)?[？?。]*$/.test(command)){
+      return requested === "query" ? "query" : "";
+    }
+    return requested === "create" || requested === "query" || requested === "filter" ? requested : "";
+  }
+  return {date, time, range, strictDate, drafts, query, norm, intent};
 });
