@@ -1045,6 +1045,7 @@ body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head{p
   background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);
   color:var(--text);font-size:16px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;
 }
+#fDays::placeholder{color:var(--text-3);opacity:1}
 #fDays:focus{outline:2px solid #2f86f6;outline-offset:1px}
 .excl-toggle{margin-top:8px;font-size:15px}
 
@@ -5506,27 +5507,35 @@ function syncModeUI(){
 var fDays = document.getElementById("fDays");
 var daysTyping = false;
 var daysSrc = false;       /* 日期最后一次是不是从「填天数」来的——决定切换口径时挪日期还是挪天数 */
-function syncDaysInput(){
+function formDayCount(){
   var d = parseYMD(fDate.value);
-  if(!d){ fDays.value = ""; return; }
+  if(!d) return null;
   var diff = dayDiff(d, formToday());
-  var n = (pickedMode() === "up") ? -diff : diff - (exclState ? 1 : 0);
-  fDays.value = n >= 0 ? String(n) : "";    /* 日期在另一个方向上（比如倒数选了过去的日子）就留空 */
+  return (pickedMode() === "up") ? -diff : diff - (exclState ? 1 : 0);
 }
-fDays.addEventListener("input", function(){
-  var v = fDays.value.replace(/\D/g, "").slice(0, 5);
-  if(v !== fDays.value) fDays.value = v;
-  if(v === "") return;
-  var n = +v, t = formToday();
+function syncDaysInput(){
+  var n = formDayCount();
+  /* 零天只显示占位提示；日期在另一方向时仍显示「天数」。 */
+  fDays.value = n > 0 ? String(n) : "";
+  fDays.placeholder = n === 0 ? "0" : "天数";
+}
+function setDateFromDays(n){
+  var t = formToday();
   var off = (pickedMode() === "up") ? -n : n + (exclState ? 1 : 0);
   daysTyping = true; daysSrc = true;
   setFormDate(ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + off)));
   daysTyping = false;
+}
+fDays.addEventListener("input", function(){
+  var v = fDays.value.replace(/\D/g, "").slice(0, 5);
+  if(v !== fDays.value) fDays.value = v;
+  if(v !== "") setDateFromDays(+v);
 });
-fDays.addEventListener("blur", syncDaysInput);   /* 清空后离开，恢复成当前日期对应的数 */
+fDays.addEventListener("blur", syncDaysInput);   /* 离开输入框后按当前日期更新天数和占位 */
 
 var exclState = false;
 function setExcl(on){
+  var n = daysSrc ? formDayCount() : null;
   exclState = !!on;
   var btn = document.getElementById("fExclBtn");
   btn.classList.toggle("on", exclState);
@@ -5534,8 +5543,8 @@ function setExcl(on){
   document.getElementById("fExclTxt").textContent = exclState ? "不含到期当天" : "按日历算天数";
   document.getElementById("fExclAct").textContent = exclState ? "点这里改回日历" : "会员/订阅类点这里";
   /* 刚填的是天数 → 天数不变、日期挪一天；日期是自己选的（比如照着 App 填了 9月25日）→ 日期不动、天数变 */
-  if(daysSrc && fDays.value !== "") fDays.dispatchEvent(new Event("input"));
-  else syncDaysInput();
+  if(n !== null && n >= 0) setDateFromDays(n);
+  syncDaysInput();
   if(cdTimer) paintCountdown();
 }
 document.getElementById("fExclBtn").addEventListener("click", function(){ setExcl(!exclState); });
@@ -5698,7 +5707,7 @@ function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ �
   fDelete.hidden = !ev;
   setPinState(!!(ev && ev.pinned));
   document.getElementById("fPinField").hidden = !!formFreeze;   /* 归档的不能置顶（同右滑） */
-  fDays.value = ""; setExcl(exclState); syncDaysInput();
+  setExcl(exclState);
   fNote.value = ev && typeof ev.note === "string" ? ev.note : "";
   mask.hidden = false;
   /* 每次都从最上面开始：取消 / 保存回到表单最底下以后（2026-10-18），点完保存表单停在底部，
