@@ -161,6 +161,37 @@
     }
     return evidence;
   }
+  function draftTitle(item, source){
+    const title = clean(item.title, 240);
+    if(quoted(source, title)) return title;
+    const parts = item.titleParts;
+    if(!title || !Array.isArray(parts) || parts.length < 2 || parts.length > 6) return "";
+    const words = parts.map(part => norm(clean(part, 240)));
+    if(norm(title) !== words.join("")) return "";
+    const line = norm(source);
+    let end = 0;
+    for(const word of words){
+      const at = word ? line.indexOf(word, end) : -1;
+      if(at < 0) return "";
+      end = at + word.length;
+    }
+    return title;
+  }
+  function interpretedDate(offset, source, dateText, base){
+    if(offset?.direction !== "after" && offset?.direction !== "before") return "";
+    const text = norm(clean(offset.durationText, 50));
+    const duration = new RegExp("^(" + part + ")(" + relativeUnit + ")$").exec(text);
+    if(!duration || !dateText.includes(text) || !draftDateEvidence(source, text) ||
+       /左右|大约|大概|大致|不到|不足|至少|超过|之?内|范围|提前/.test(dateText)) return "";
+    const amounts = dateText.match(new RegExp(part + "(?:" + relativeUnit + ")", "g"));
+    if(amounts?.length !== 1) return "";
+    const line = norm(source);
+    if(line.indexOf(text) !== line.lastIndexOf(text)) return "";
+    const before = offset.direction === "before";
+    const tail = dateText.slice(dateText.indexOf(text) + text.length);
+    if(before ? /^之?后/.test(tail) || new RegExp(remaining).test(dateText) : /^之?前/.test(tail)) return "";
+    return relativeDate(base, duration[1], duration[2], before ? -1 : 1);
+  }
   function timeEvidence(source, raw){
     if(!quoted(source, raw)) return "";
     const evidence = norm(raw);
@@ -211,8 +242,9 @@
     return data.events.slice(0, 16).flatMap(item => {
       if(!item || typeof item !== "object") return [];
       const source = clean(item.source, 800);
-      const title = clean(item.title, 240);
-      if(!quoted(input, source) || !quoted(source, title)) return [];
+      if(!quoted(input, source)) return [];
+      const title = draftTitle(item, source);
+      if(!title) return [];
       const dateText = draftDateEvidence(source, clean(item.dateText, 50));
       const timeText = timeEvidence(source, clean(item.timeText, 45));
       const groupText = clean(item.group, 50);
@@ -220,7 +252,10 @@
       const modeText = clean(item.modeText, 60);
       const mode = quoted(source, modeText) && /正数|累计|开始|起算/.test(modeText) ? "up"
         : quoted(source, modeText) && /自动/.test(modeText) ? "auto" : "down";
-      let value = dateText && !/农历|阴历/.test(source) ? date(dateText, base, mode) : "";
+      const supportedDate = dateText && !/农历|阴历/.test(source);
+      let value = supportedDate ? date(dateText, base, mode) : "";
+      const inferred = !value && supportedDate ? interpretedDate(item.offset, source, dateText, base) : "";
+      if(inferred) value = inferred;
       const clock = timeText ? time(timeText) : "";
       const warnings = [];
       const weekday = /(星期|礼拜|周)([一二三四五六日天])/.exec(source);
@@ -232,6 +267,7 @@
         }
       }
       if(!value && !warnings.length) warnings.push("请选择日期");
+      if(value && inferred) warnings.push("请核对根据原文推算的日期");
       if(value && value.slice(0, 4) !== base.slice(0, 4) && /^(?:\d{1,2}[-/.]\d{1,2}|[\d一二三四五六七八九十]+月)/.test(norm(dateText))) warnings.push("原文未写年份，请核对");
       if(/每(?:天|日|周|星期|月|年)/.test(source)) warnings.push("请核对单次日程的日期");
       const dateParts = source.match(/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[\d一二三四五六七八九十]+月[\d一二三四五六七八九十]+[日号]/g);
@@ -252,13 +288,20 @@
     };
     const stateLabels = {due:"倒数到期", up:"正数", overdue:"已过期"};
     const stateEvidence = {due:/倒数|到期|截止|剩余|还剩/, up:/正数|累计|已经|开始/, overdue:/过期|逾期/};
-    const durationText = get(q.durationText, 50);
-    const rangeText = dateEvidence(input, get(q.rangeText, 90));
+    let durationText = get(q.durationText, 50);
+    let rangeText = dateEvidence(input, get(q.rangeText, 90));
     const groupText = get(q.group, 50);
     const termList = Array.isArray(q.terms) ? q.terms.slice(0, 8) : [];
     const terms = [...new Set(termList.map(term => get(term, 35)).filter(Boolean))];
-    const state = Object.hasOwn(stateLabels, q.state) ? q.state : "";
-    if(state && !stateEvidence[state].test(input)) return null;
+    const question = /^(?:(?:还(?:有|剩)|剩余|已过)\s*)?(?:几|多少)(?:个)?(?:天|日|周|星期)(?:到期|过期|截止)?$/;
+    const durationAsked = question.test(norm(durationText));
+    const rangeAsked = question.test(norm(rangeText)) || /^(?:什么时候|啥时候|何时|几时|哪(?:一)?天)$/.test(norm(rangeText));
+    const answer = q.answer === "remaining" || q.state === "due" && (durationAsked || rangeAsked) ? "remaining" : "";
+    if(answer && !terms.length && !groupText) return null;
+    if(answer && durationAsked) durationText = "";
+    if(answer && rangeAsked) rangeText = "";
+    const state = Object.hasOwn(stateLabels, q.state) ? q.state : answer ? "due" : "";
+    if(state && !(state === "due" && answer) && !stateEvidence[state].test(input)) return null;
     if(/已过期|已经过期|逾期/.test(input) && state !== "overdue") return null;
     if(/正数|已累计/.test(input) && state !== "up") return null;
     if(/即将到期|内到期|倒数/.test(input) && state !== "due") return null;
@@ -294,7 +337,7 @@
     if(group) labels.push("分组 " + group);
     if(terms.length) labels.push(terms.join("、"));
     if(pinned) labels.push("已置顶");
-    return {scope, state, dates, duration, group, terms, pinned, summary:labels.join(" · ") || "全部未归档日程"};
+    return {scope, state, dates, duration, group, terms, pinned, answer, summary:labels.join(" · ") || "全部未归档日程"};
   }
   function intent(data, input){
     const requested = data?.intent;

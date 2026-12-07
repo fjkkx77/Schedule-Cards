@@ -58,6 +58,59 @@ test("source-supported model drafts can recover remaining days without accepting
   assert.equal(ai.drafts({events:[{source,title:"优酷会员续费",dateText:"还有30天"}]}, source, today, []).length, 0);
 });
 
+test("the model can assemble a title from verified phrases around the date", () => {
+  const title = "优酷会员到期";
+  const input = {source:membership, title, titleParts:["优酷会员", "到期"], dateText:"还有30天到期"};
+  const drafts = item => ai.drafts({events:[item]}, membership, today, []);
+  assert.deepEqual(drafts(input).map(item => [item.title,item.date]), [[title,"2027-01-06"]]);
+  assert.deepEqual(drafts({...input,title:"优酷会员续费"}), []);
+  assert.deepEqual(drafts({...input,title:"到期优酷会员",titleParts:["到期","优酷会员"]}), []);
+  assert.deepEqual(drafts({...input, title:"优酷会员会员",titleParts:["优酷会员","会员"]}), []);
+});
+
+test("the model can interpret a less direct phrase while the browser verifies the amount and computes the date", () => {
+  const source = "留给我交报告的时间只剩三周了";
+  const dateText = "时间只剩三周了";
+  const offset = {durationText:"三周", direction:"after"};
+  const draft = (item = {}, text = source) =>
+    ai.drafts({events:[{source:text,title:"交报告",dateText,offset,...item}]}, text, today, [])[0];
+  assert.equal(draft().date, "2026-12-28");
+  assert.deepEqual(draft().warnings, ["请核对根据原文推算的日期"]);
+  assert.equal(draft({offset:{...offset,durationText:"两周"}}).date, "");
+  assert.equal(draft({offset:{...offset,durationText:"三周以后"}}).date, "");
+  assert.equal(draft({dateText:"交报告"}).date, "");
+  assert.equal(draft({dateText:"时间只剩13周了",offset:{...offset,durationText:"3周"}}, "留给我交报告的时间只剩13周了").date, "");
+  assert.equal(draft({dateText:"时间只剩三周到四周"}, "交报告的时间只剩三周到四周").date, "");
+  const before = "交报告是在距今天三周之前";
+  assert.equal(draft({dateText:"距今天三周之前",offset:{...offset,direction:"before"}}, before).date, "2026-11-16");
+  assert.equal(draft({dateText:"距今天三周之前",offset}, before).date, "");
+  const clear = "交报告还有三周截止";
+  const explicit = draft({dateText:"还有三周截止",offset:{...offset,direction:"before"}}, clear);
+  assert.equal(explicit.date, "2026-12-28");
+  assert.deepEqual(explicit.warnings, []);
+});
+
+test("a question about a named countdown looks up the event instead of using the question as a filter", () => {
+  const input = "我的Codex还有几天到期";
+  for(const query of [
+    {answer:"remaining", state:"due", terms:["Codex"]},
+    {state:"due", terms:["Codex"], durationText:"几天"},
+    {state:"due", terms:["Codex"], rangeText:"还有几天"}
+  ]){
+    const command = {intent:"query", query};
+    assert.equal(ai.intent(command, input), "query");
+    const plan = ai.query(command, input, today, []);
+    assert.deepEqual([plan?.answer,plan?.state,plan?.terms,plan?.duration,plan?.dates],
+      ["remaining","due",["Codex"],null,null]);
+  }
+  const renewal = "啥时候要续我的网盘会员";
+  const plan = ai.query({query:{answer:"remaining",terms:["网盘会员"]}}, renewal, today, []);
+  assert.equal(plan?.answer, "remaining");
+  assert.equal(ai.query({query:{answer:"remaining"}}, input, today, []), null);
+  assert.throws(() => ai.query({query:{answer:"remaining",terms:["Claude"]}}, input, today, []));
+  assert.equal(ai.query({query:{answer:"remaining",terms:["Codex"],unsupported:true}}, input, today, []), null);
+});
+
 test("ordinary dates, time, conflict checks and query filters keep their existing behavior", () => {
   const source = "12月20日下午3点交报告";
   const [draft] = ai.drafts({events:[{source, title:"交报告", dateText:"12月20日", timeText:"3点"}]}, source, today, []);
