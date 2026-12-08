@@ -1710,6 +1710,11 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-file:has(input:disabled){opacity:.55;cursor:default}
 #aiResults>.btn,#fvAiActive{margin-top:8px}
 .ai-result-head{margin:8px 0}
+.ai-result-actions{display:flex;justify-content:flex-end;margin-top:6px}
+.ai-create-action{min-height:44px;max-width:100%;padding:6px 10px;border:0;border-radius:10px;
+  background:transparent;color:var(--lsw-pin-fg);font:inherit;font-size:14px;font-weight:700;overflow-wrap:anywhere;text-align:start}
+.ai-create-action:focus-visible{outline:2px solid #2f86f6;outline-offset:-2px}
+.ai-create-action:active{background:var(--surface-2)}
 </style>
 </head>
 <body>
@@ -8257,13 +8262,13 @@ async function syncShort(){
    弹层三件事（记忆 feedback_overlay_scroll_keyboard）：拦背景穿透、整层对齐可见区域（键盘弹出也不穿模）、点按钮的同一拍里 focus。
    不进浏览器历史：主屏幕 App 没有返回手势，进出都靠「取消」 */
 var srOpen = false, srAssistant = false, srPrevOverflow = "", srPending = null, srScrollY = 0;
-var srOpenCount = 0, srCancelGroupFlash = null;
+var srOpenCount = 0, srCancelJumpFlash = null;
 var srMask = document.getElementById("srMask"), srList = document.getElementById("srList"), srIn = document.getElementById("srIn");
 var srInput = document.getElementById("srInput"), srBarEl = document.getElementById("srBar"), srClearBtn = document.getElementById("srClear");
 function srOpenLayer(assistant){
   if(srOpen) return;
   srOpenCount++;
-  if(srCancelGroupFlash) srCancelGroupFlash();
+  if(srCancelJumpFlash) srCancelJumpFlash();
   srOpen = true;
   srAssistant = assistant === true;
   closeMenu();
@@ -8381,11 +8386,12 @@ function srRow(o){
   b.addEventListener("click", o.onClick);
   return b;
 }
-function srSection(title, rows){
-  var h = document.createElement("div"); h.className = "sr-h"; h.textContent = title; srIn.appendChild(h);
+function srSection(title, rows, parent){
+  parent = parent || srIn;
+  if(title) parent.appendChild(aiEl("div", "sr-h", title));
   var box = document.createElement("div"); box.className = "sr-box";
   rows.forEach(function(r){ box.appendChild(r); });
-  srIn.appendChild(box);
+  parent.appendChild(box);
 }
 /* 主页上从上到下的分组目录：置顶 → 各分组（空分组也在，位置同主页）→ 没有分组的 */
 function srDirectory(list){
@@ -8408,12 +8414,37 @@ function srNum(ev, t){
   if(info.bigText) return {num:null, unit:info.bigText};
   return {num:String(info.abs), unit:info.unit};
 }
+function srEventRow(ev, archived, t, words, showRemaining, onPick, showTime){
+  var g = (ev.group || "").trim();
+  var subs = [];
+  if(archived) subs.push("归档于 " + ymd(new Date(ev.archivedAt)));
+  else if(isPinned(ev)) subs.push("置顶");
+  subs.push(g || "没有分组");
+  var answer = showRemaining ? aiCountdownAnswer(ev, archived ? arDay(ev) : t) : null;
+  if(answer) subs.push(ymd(answer.target), answer.text);
+  else if(!archived){ var info = numInfo(ev, t); if(!info.bad) subs.push(ymd(info.target)); }
+  if(showTime) subs.push(ev.time || "未指定时刻");
+  /* 只在备注里对上了：把备注里命中的那一段带出来，不然看不出为什么搜到它 */
+  var titleAndGroup = ((ev.title || "") + "\n" + g).toLowerCase();
+  var titleHasAll = words.every(function(w){ return titleAndGroup.includes(w); });
+  if(ev.note && !titleHasAll){
+    var nl = ev.note.replace(/\s+/g, " "), k = -1;
+    words.some(function(w){ k = nl.toLowerCase().indexOf(w); return k > -1; });
+    if(k > -1) subs.push("备注：" + (k > 10 ? "…" : "") + nl.slice(Math.max(0, k - 10), k + 30) + (k + 30 < nl.length ? "…" : ""));
+  }
+  var nm = archived || answer ? {num:null, unit:"›"} : srNum(ev, t);
+  return srRow({title:ev.title || "未命名", sub:subs.join(" · "), color:ev.color || COLORS[0], words:words, num:nm.num, unit:nm.unit,
+    onClick:onPick || function(){ srJumpEv(ev.id, archived); }});
+}
 function srRender(){
   if(!srOpen) return;
   srIn.innerHTML = "";
   var raw = srInput.value;
   srClearBtn.hidden = !raw;
-  if(srAssistant && !srAiPlan) return;
+  if(srAssistant && !srAiPlan){
+    if(assistantLookupSource) assistantRenderLookup(assistantLookupSource);
+    return;
+  }
   var words = srAiPlan ? srAiPlan.terms.map(function(w){ return w.toLowerCase(); }) : raw.toLowerCase().split(/\s+/).filter(Boolean);
   var sorted = sortedEvents();
   var dir = srDirectory(sorted);
@@ -8440,24 +8471,7 @@ function srRender(){
   var gHits = dir.filter(function(d){ return d.kind === "group" && words.every(hit(d.name)); });
   var t = today();
   var evRow = function(ev, archived){
-    var g = (ev.group || "").trim();
-    var subs = [];
-    if(archived) subs.push("归档于 " + ymd(new Date(ev.archivedAt)));
-    else if(isPinned(ev)) subs.push("置顶");
-    subs.push(g || "没有分组");
-    var answer = srAiPlan && srAiPlan.answer === "remaining" ? aiCountdownAnswer(ev, archived ? arDay(ev) : t) : null;
-    if(answer) subs.push(ymd(answer.target), answer.text);
-    else if(!archived){ var info = numInfo(ev, t); if(!info.bad) subs.push(ymd(info.target)); }
-    /* 只在备注里对上了：把备注里命中的那一段带出来，不然看不出为什么搜到它 */
-    var titleHasAll = words.every(hit(ev.title)) || words.every(hit((ev.title || "") + "\n" + g));
-    if(ev.note && !titleHasAll){
-      var nl = ev.note.replace(/\s+/g, " "), k = -1;
-      words.some(function(w){ k = nl.toLowerCase().indexOf(w); return k > -1; });
-      if(k > -1) subs.push("备注：" + (k > 10 ? "…" : "") + nl.slice(Math.max(0, k - 10), k + 30) + (k + 30 < nl.length ? "…" : ""));
-    }
-    var nm = archived || answer ? {num:null, unit:"›"} : srNum(ev, t);
-    return srRow({title:ev.title || "未命名", sub:subs.join(" · "), color:ev.color || COLORS[0], words:words, num:nm.num, unit:nm.unit,
-      onClick:function(){ srJumpEv(ev.id, archived); }});
+    return srEventRow(ev, archived, t, words, srAiPlan && srAiPlan.answer === "remaining");
   };
   if(srAiPlan){
     var plan = srAiPlan;
@@ -8532,14 +8546,15 @@ function flashEl(el, cls, ms){
 /* 拼进属性选择器的值要转义：同步下来的 id 没校验过，带引号会让 querySelector 直接抛错（代码审查指出） */
 function cssStr(s){ return window.CSS && CSS.escape ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, "\\$&"); }
 /* 以浏览器能停下的滚动位置为准，到位且目标可见才开始闪。 */
-function srScrollToGroup(target, y, bar, flash){
+function srScrollThenFlash(target, y, bar, flash){
   var root = document.scrollingElement || document.documentElement;
   function atDestination(){
     var end = Math.min(y, Math.max(0, root.scrollHeight - root.clientHeight));
     return Math.abs(window.scrollY - end) <= 1;
   }
-  var moving = !atDestination(), supportsScrollEnd = "onscrollend" in document;
-  var ended = !moving, lastY = window.scrollY, stableFrames = 0;
+  var smooth = !atDestination() && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var supportsScrollEnd = "onscrollend" in document;
+  var ended = !smooth, lastY = window.scrollY, stableFrames = 0;
   var frame = 0, timer = 0;
   function cancel(){
     cancelAnimationFrame(frame);
@@ -8547,7 +8562,7 @@ function srScrollToGroup(target, y, bar, flash){
     document.removeEventListener("scrollend", onScrollEnd);
     document.removeEventListener("pointerdown", cancel, true);
     document.removeEventListener("wheel", cancel, true);
-    srCancelGroupFlash = null;
+    srCancelJumpFlash = null;
   }
   function onScrollEnd(){
     if(atDestination()) ended = true;
@@ -8573,13 +8588,13 @@ function srScrollToGroup(target, y, bar, flash){
     }
     frame = requestAnimationFrame(check);
   }
-  if(srCancelGroupFlash) srCancelGroupFlash();
-  srCancelGroupFlash = cancel;
+  if(srCancelJumpFlash) srCancelJumpFlash();
+  srCancelJumpFlash = cancel;
   if(supportsScrollEnd) document.addEventListener("scrollend", onScrollEnd);
   document.addEventListener("pointerdown", cancel, {capture:true, passive:true});
   document.addEventListener("wheel", cancel, {capture:true, passive:true});
   timer = setTimeout(cancel, 5000);   /* 滚动被打断或页面切走时，释放等待。 */
-  try{ window.scrollTo({top:y, behavior:moving ? "smooth" : "instant"}); }
+  try{ window.scrollTo({top:y, behavior:smooth ? "smooth" : "instant"}); }
   catch(e){ window.scrollTo(0, y); ended = true; }
   check();
 }
@@ -8604,7 +8619,7 @@ function srJump(d){
     var off = (bar ? bar.offsetHeight : 56) + 10;       /* 停在顶部小栏下面 */
     var target = head || el;
     var y = Math.max(0, target.getBoundingClientRect().top + window.scrollY - off);   /* 对准标题行：.group 自己有 10px 上内边距 */
-    srScrollToGroup(target, y, bar, function(){
+    srScrollThenFlash(target, y, bar, function(){
       /* 有组名时只闪标题。「没有分组的」没有标题，闪所有对应日程。 */
       if(loose) loose.forEach(function(card){ flashEl(card, "sr-hit", 1700); });
       else flashEl(head, "sr-flash", 1700);
@@ -8613,13 +8628,18 @@ function srJump(d){
 }
 /* 点搜索结果里的一条日程：回到它所在的界面（主页 / 归档区），收着的分组先展开，滚到屏幕中间、闪两下 */
 function srJumpEv(id, archived){
+  var opened = srOpenCount;
   srClose();
   var show = function(){
+    if(opened !== srOpenCount) return;
     var ev = lswEvent(id);
     if(!ev) return;
     var g = (ev.group || "").trim();
     if(!archived && g && !isPinned(ev) && !isExpanded(g) && groupCount(g) > 1){ state.expanded.push(g); save(); render(); }
-    srShowCard(id);
+    /* 让展开分组／切页后的布局和滚动位置先落定。 */
+    requestAnimationFrame(function(){
+      if(opened === srOpenCount) srShowCard(id);
+    });
   };
   if(!archived){ srToMain(show); return; }
   if(arView){ show(); return; }
@@ -8634,8 +8654,9 @@ function srShowCard(id){
   var r = el.getBoundingClientRect();
   /* 放屏幕中间；卡片太高放不下就让顶边停在小栏下面 */
   var y = Math.max(0, Math.round(r.top + window.scrollY - Math.max(head, (window.innerHeight - r.height) / 2)));
-  try{ window.scrollTo({top:y, behavior:"smooth"}); }catch(e){ window.scrollTo(0, y); }
-  flashEl(el, "sr-hit", 1700);
+  srScrollThenFlash(el, y, bar, function(){
+    flashEl(el, "sr-hit", 1700);
+  });
 }
 
 /* ================= 标题长按 3D Touch 分组跳转（2026-11-29，方案 A 液态玻璃） =================
@@ -9527,7 +9548,7 @@ var aiFab = document.getElementById("aiFab"), aiPending = null, srAiPlan = null;
 var AI_KEY_STORAGE = "schedule-cards-deepseek-device-v1", aiKey = "";
 try{ aiKey = localStorage.getItem(AI_KEY_STORAGE) || ""; }catch(e){}
 /* 本轮上下文只在面板打开期间存在，模型只接收可用操作标记。 */
-let assistantState = {};
+let assistantState = {}, assistantLookupSource = "";
 function assistantNorm(value) {
   return ScheduleAI.norm(value || "").replace(/丈母娘|岳母/g,"岳母").replace(/婆婆/g,"婆婆")
     .replace(/我妈妈|我母亲|我妈|妈妈|母亲/g,"妈").replace(/我爸爸|我父亲|我爸|爸爸|父亲/g,"爸").replace(/的/g,"");
@@ -9554,17 +9575,24 @@ function assistantBlock(title) {
 function assistantAction(box, label, action) {
   box.append(aiButton(label,"btn",action));
 }
-function assistantShowCard(box, ev) {
-  assistantAction(box,ev.title + " · " + ev.date,() => srJumpEv(ev.id,isArchived(ev)));
+function assistantShowCards(parent, events, words, onPick, showTime) {
+  const base = today();
+  srSection("", events.map(ev => srEventRow(ev, isArchived(ev), base, words, false,
+    onPick ? () => onPick(ev) : null, showTime)), parent);
+}
+function assistantCreateAction(parent, title, onClick) {
+  const actions = aiEl("div", "ai-result-actions");
+  actions.append(aiButton("＋ 新建「" + title + "」", "ai-create-action", onClick));
+  parent.append(actions);
 }
 function assistantChoose(list, terms, onPick) {
   if(list.length === 1) { onPick(list[0]); return; }
   const title = terms.join("、");
   const box = assistantBlock(list.length ? "你指的是哪张卡？" : "没有找到「" + title + "」");
-  if(list.length) list.forEach(ev => assistantAction(box, ev.title + " · " + ev.date, () => onPick(ev)));
+  if(list.length) assistantShowCards(box, list, terms.map(term => term.toLowerCase()), onPick);
   else {
     assistantState = {missing:title};
-    assistantAction(box,"新建「" + title + "」",() => aiShowDrafts([assistantDraft(title,"",title)]));
+    assistantCreateAction(box, title, () => aiShowDrafts([assistantDraft(title,"",title)]));
     box.append(aiEl("p","ai-meta","也可以直接告诉我日期。"));
   }
 }
@@ -9575,7 +9603,7 @@ function assistantAnswer(ev) {
   const info = aiCountdownAnswer(ev,t);
   const label = n < 0 ? "记录日期已过 " + Math.abs(n) + " 天" : info ? info.text : n ? "还有 " + n + " 天" : "就在今天";
   const box = assistantBlock(ev.title + " · " + label);
-  assistantShowCard(box,ev);
+  assistantShowCards(box, [ev], []);
   if(n < 0 && /生日/.test(ev.title)){
     assistantAction(box,"算下一次公历生日",() => {
       const day = parseYMD(ev.date);
@@ -9585,7 +9613,7 @@ function assistantAnswer(ev) {
       if(!target || target < ymd(today())) return;
       assistantState.anchor = target;
       box.replaceChildren(aiEl("strong","",target + " · 还有 " + dayDiff(parseYMD(target),today()) + " 天"));
-      assistantShowCard(box,ev);
+      assistantShowCards(box, [ev], []);
     });
   }
 }
@@ -9636,10 +9664,9 @@ function assistantRun(data, source, base) {
     const max = Math.max(0,...Array.from(days.values(),v=>v.length));
     const box = assistantBlock(!max ? "这段时间没有日程" : kind === "agenda" ? range.join(" 至 ") + " · 日程安排" : "最集中的日期 · 每天 " + max + " 项");
     [...days.keys()].sort().filter(d => kind === "agenda" || days.get(d).length === max).forEach(d => {
-      box.append(aiEl("p","ai-meta",d)); days.get(d).sort((a,b)=>(a.time || "").localeCompare(b.time || "")).forEach(ev => {
-        if(kind === "agenda") assistantAction(box,ev.title+" · "+(ev.time || "未指定时刻"),()=>assistantAnswer(ev));
-        else assistantShowCard(box,ev);
-      });
+      box.append(aiEl("p", "ai-meta", d));
+      const events = days.get(d).sort((a,b)=>(a.time || "").localeCompare(b.time || ""));
+      assistantShowCards(box, events, [], kind === "agenda" ? assistantAnswer : null, kind === "agenda");
     });
     assistantState = {}; return true;
   }
@@ -9693,7 +9720,7 @@ function assistantRun(data, source, base) {
       const box=assistantBlock(ev.title+"前还有 "+dates.length+" 个完整周末");
       dates.forEach(pair=>box.append(aiEl("p","ai-meta",pair.join(" 至 "))));
       assistantState={id:ev.id,weekends:dates.map(pair=>pair[0])};
-      assistantShowCard(box,ev);
+      assistantShowCards(box, [ev], []);
     }); return true;
   }
   return false;
@@ -9708,12 +9735,28 @@ function assistantBare(text){
     !/新建|创建|新增|添加|安排|记录|查找|筛选|只看|过滤|归档|还有|几天|多久|哪|什么时候|如何|帮我|明天|今天|后天|昨天|下周|到期|提前|改成|放进|周末|整理|最忙|最挤/.test(text);
 }
 function assistantLookup(source){
-  srAiPlan=null; srRender(); aiStatus.textContent=""; aiText.blur();
-  const list=liveEvents().filter(ev=>assistantMatch(ev,[source]));
-  const box=assistantBlock(list.length ? "找到 "+list.length+" 张相关卡片" : "没有找到「"+source+"」");
-  list.forEach(ev=>assistantShowCard(box,ev));
+  assistantLookupSource = source;
+  srAiPlan = null;
+  aiResults.replaceChildren();
+  aiStatus.textContent = "";
+  aiText.blur();
+  srRender();
+}
+function assistantRenderLookup(source){
+  const list = liveEvents().filter(ev => assistantMatch(ev, [source]));
+  const results = aiEl("div");
+  results.setAttribute("aria-live", "polite");
+  srIn.append(results);
+  if(list.length){
+    results.append(aiEl("div", "sr-h", "查询结果 · " + list.length + " 张卡片"));
+    assistantShowCards(results, list, [source.toLowerCase()]);
+  }else{
+    results.append(aiEl("p", "sr-tip", "没有找到「" + source + "」"));
+  }
   assistantState=list.length===1 ? {id:list[0].id,anchor:list[0].date} : {};
-  assistantAction(box,"新建「"+source+"」",()=>{
+  assistantCreateAction(results, source, () => {
+    assistantLookupSource = "";
+    srRender();
     const draft=assistantDraft(source,"",source);
     assistantState={draft}; aiShowDrafts([draft]);
   });
@@ -9743,6 +9786,7 @@ function aiBusy(on){
 }
 function aiClose(){
   assistantState = {};
+  assistantLookupSource = "";
   if(aiPending) aiPending.abort();
   aiPending = null;
   aiBusy(false);
@@ -9845,6 +9889,8 @@ function aiBegin(status){
   aiPending = new AbortController();
   aiBusy(true);
   aiStatus.textContent = status;
+  assistantLookupSource = "";
+  srRender();
   aiResults.replaceChildren();
   return aiPending;
 }
@@ -9911,6 +9957,7 @@ aiRun.addEventListener("click", async function(){
   if(!assistantFlags().length && assistantBare(source) && liveEvents().some(ev=>ScheduleAI.norm(ev.title)===ScheduleAI.norm(source))){ assistantLookup(source); return; }
   var local = !aiKey || location.protocol === "file:" ? ScheduleAI.localDeadline(source, base, allGroups(), liveEvents()) : null;
   if(local){
+    assistantLookupSource = "";
     srAiPlan = null;
     srRender();
     aiText.blur();
