@@ -1692,6 +1692,9 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-meta,.ai-source,.ai-status,.ai-privacy{margin:0;color:var(--text-2);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .ai-draft-meta{display:flex;flex-wrap:wrap;gap:2px 10px;min-width:0}
 .ai-draft-meta span{min-width:0;max-width:100%}
+#aiResults .ai-draft{overflow-wrap:anywhere}
+#aiResults .ai-draft>button,#aiResults .ai-draft>label{display:block;text-align:start;margin-top:.5rem;max-width:100%}
+#aiResults .ai-draft>label{min-height:44px;align-content:center}
 .ai-status:empty,#aiResults:empty,.ai-applied:empty{display:none}
 .ai-source{padding-inline-start:8px;border-inline-start:2px solid var(--line);white-space:pre-wrap}
 .ai-draft strong{overflow-wrap:anywhere}
@@ -2113,7 +2116,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
   <div class="sr-list" id="srList">
     <div class="sr-in">
       <section id="aiPanel" class="ai-panel" aria-label="DeepSeek 日程助手" hidden>
-        <label for="aiText">用一句话新建、查询或筛选日程</label>
+        <label for="aiText">问日程，或告诉我要安排什么</label>
         <textarea id="aiText" rows="3" maxlength="6000" autocomplete="off" spellcheck="false" placeholder="例如：下周有哪些日程？"></textarea>
         <div class="ai-tools">
           <button type="button" id="aiRun" class="btn primary">发送</button>
@@ -2128,9 +2131,9 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
             <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
           </div>
         </div>
-        <p class="ai-privacy">使用 DeepSeek 时，只发送本次提交的文字或截图。日程查询在本机完成。</p>
+        <p class="ai-privacy">DeepSeek 接收本次文字或截图及可用操作类型。卡片匹配和日期计算在本机完成。</p>
         <p id="aiStatus" class="ai-status" role="status"></p>
-        <div id="aiResults"></div>
+        <div id="aiResults" aria-live="polite"></div>
       </section>
     </div>
     <div class="sr-in" id="srIn"></div>
@@ -9523,6 +9526,199 @@ var aiChangeKey = document.getElementById("aiChangeKey"), aiApplied = document.g
 var aiFab = document.getElementById("aiFab"), aiPending = null, srAiPlan = null;
 var AI_KEY_STORAGE = "schedule-cards-deepseek-device-v1", aiKey = "";
 try{ aiKey = localStorage.getItem(AI_KEY_STORAGE) || ""; }catch(e){}
+/* 本轮上下文只在面板打开期间存在，模型只接收可用操作标记。 */
+let assistantState = {};
+function assistantNorm(value) {
+  return ScheduleAI.norm(value || "").replace(/丈母娘|岳母/g,"岳母").replace(/婆婆/g,"婆婆")
+    .replace(/我妈妈|我母亲|我妈|妈妈|母亲/g,"妈").replace(/我爸爸|我父亲|我爸|爸爸|父亲/g,"爸").replace(/的/g,"");
+}
+function assistantMatch(ev, terms) {
+  const fields = [ev.title, ev.group, ev.note].map(assistantNorm);
+  return terms.every(term => {
+    const needle = assistantNorm(term);
+    if(needle.includes("妈") && fields.every(field=>!field.replace(/丈母妈|岳妈|婆妈|干妈|姑妈|姨妈|舅妈|后妈/g,"").includes(needle))) return false;
+    return needle && fields.some(field => field.includes(needle));
+  });
+}
+function assistantDraft(title, date, source) {
+  return {title,date,source,group:"",time:"",mode:"auto",warnings:date ? [] : ["请选择日期"]};
+}
+function assistantBlock(title) {
+  aiResults.replaceChildren();
+  aiStatus.textContent="";
+  const box = aiEl("div","ai-draft");
+  box.append(aiEl("strong","",title));
+  aiResults.append(box);
+  return box;
+}
+function assistantAction(box, label, action) {
+  box.append(aiButton(label,"btn",action));
+}
+function assistantShowCard(box, ev) {
+  assistantAction(box,ev.title + " · " + ev.date,() => srJumpEv(ev.id,isArchived(ev)));
+}
+function assistantChoose(list, terms, onPick) {
+  if(list.length === 1) { onPick(list[0]); return; }
+  const title = terms.join("、");
+  const box = assistantBlock(list.length ? "你指的是哪张卡？" : "没有找到「" + title + "」");
+  if(list.length) list.forEach(ev => assistantAction(box, ev.title + " · " + ev.date, () => onPick(ev)));
+  else {
+    assistantState = {missing:title};
+    assistantAction(box,"新建「" + title + "」",() => aiShowDrafts([assistantDraft(title,"",title)]));
+    box.append(aiEl("p","ai-meta","也可以直接告诉我日期。"));
+  }
+}
+function assistantAnswer(ev) {
+  assistantState = {id:ev.id, anchor:ev.date};
+  const t = isArchived(ev) ? arDay(ev) : today();
+  const n = dayDiff(parseYMD(ev.date),t);
+  const info = aiCountdownAnswer(ev,t);
+  const label = n < 0 ? "记录日期已过 " + Math.abs(n) + " 天" : info ? info.text : n ? "还有 " + n + " 天" : "就在今天";
+  const box = assistantBlock(ev.title + " · " + label);
+  assistantShowCard(box,ev);
+  if(n < 0 && /生日/.test(ev.title)){
+    assistantAction(box,"算下一次公历生日",() => {
+      const day = parseYMD(ev.date);
+      let year = today().getFullYear(), target;
+      do { target = ScheduleAI.strictDate(year++,day.getMonth()+1,day.getDate()); }
+      while(year <= 2200 && (!target || target < ymd(today())));
+      if(!target || target < ymd(today())) return;
+      assistantState.anchor = target;
+      box.replaceChildren(aiEl("strong","",target + " · 还有 " + dayDiff(parseYMD(target),today()) + " 天"));
+      assistantShowCard(box,ev);
+    });
+  }
+}
+function assistantRun(data, source, base) {
+  const op = data.operation || {}, kind = op.kind;
+  const fromText = value => typeof value === "string" && value.trim() && source.includes(value) ? value.trim() : "";
+  const active = liveEvents().filter(ev => !isArchived(ev));
+  const terms = (Array.isArray(op.terms) ? op.terms : []).map(fromText).filter(Boolean);
+  const previous = assistantState;
+  if(kind === "reschedule"){
+    const ev=active.find(item=>item.id===previous.id);
+    const date=ScheduleAI.date(fromText(op.dateText),base);
+    if(!ev || !date) throw new Error("请先选中要改的日程，并告诉我新日期。");
+    const version=ev.updatedAt;
+    const box=assistantBlock(ev.title+" · 修改日期");
+    box.append(aiEl("p","ai-meta",ev.date+" → "+date));
+    assistantAction(box,"确认修改",()=>{
+      if(!liveEvents().includes(ev)||isArchived(ev)||ev.updatedAt!==version){aiStatus.textContent="卡片已变化，请重新查询。";return;}
+      ev.date=date; ev.updatedAt=Date.now(); delete ev.demo; save(); queueSync(); render(); assistantAnswer(ev);
+    });
+    return true;
+  }
+  const pick = (items, fn) => assistantChoose(items, terms, fn);
+  const duration = fromText(op.durationText);
+  function showDraft(draft, anchor) {
+    assistantState = {draft,anchor,id:previous.id};
+    aiShowDrafts([draft]);
+  }
+  if(kind === "follow"){
+    const title = fromText(op.title) || previous.draft?.title || previous.missing;
+    const slot = op.slot === "last" ? previous.weekends?.at(-1) : null;
+    const anchor = slot || previous.anchor;
+    if(duration && !anchor) throw new Error("请先选一张有日期的卡片。");
+    const date = duration && anchor ? ScheduleAI.date(duration + "前",anchor) :
+      ScheduleAI.date(fromText(op.dateText),base) || slot;
+    if(!title || !date) throw new Error("请补充要安排的事项和具体日期。");
+    showDraft(Object.assign({},previous.draft || assistantDraft(title,date,source),{title,date,source,warnings:[]}),anchor || date);
+    return true;
+  }
+  if(kind === "busy" || kind === "agenda"){
+    const range = ScheduleAI.range(fromText(op.rangeText),base);
+    if(!range) throw new Error("想看哪段时间？可以说“下个月最忙的是哪几天”。");
+    const days = new Map();
+    active.filter(ev => ev.date >= range[0] && ev.date <= range[1]).forEach(ev => {
+      if(!days.has(ev.date)) days.set(ev.date,[]);
+      days.get(ev.date).push(ev);
+    });
+    const max = Math.max(0,...Array.from(days.values(),v=>v.length));
+    const box = assistantBlock(!max ? "这段时间没有日程" : kind === "agenda" ? range.join(" 至 ") + " · 日程安排" : "最集中的日期 · 每天 " + max + " 项");
+    [...days.keys()].sort().filter(d => kind === "agenda" || days.get(d).length === max).forEach(d => {
+      box.append(aiEl("p","ai-meta",d)); days.get(d).sort((a,b)=>(a.time || "").localeCompare(b.time || "")).forEach(ev => {
+        if(kind === "agenda") assistantAction(box,ev.title+" · "+(ev.time || "未指定时刻"),()=>assistantAnswer(ev));
+        else assistantShowCard(box,ev);
+      });
+    });
+    assistantState = {}; return true;
+  }
+  if(kind === "subscriptions"){
+    const items = active.filter(ev => /订阅|会员|续费/i.test([ev.title,ev.note,ev.group].join(" "))).sort((a,b)=>a.date.localeCompare(b.date));
+    const box = assistantBlock(items.length ? "会员与订阅 · 按日期排列" : "没有找到会员或订阅卡片");
+    const selected = new Set();
+    items.forEach(ev => {
+      const row = aiEl("label","ai-meta");
+      const check = document.createElement("input"); check.type="checkbox";
+      check.onchange=()=>check.checked ? selected.add(ev.id) : selected.delete(ev.id);
+      const detail = [ev.title,ev.note].join(" ");
+      const renewal = /不自动续费|关闭自动续费|手动续费/.test(detail) ? "手动或已关闭自动续费" : /自动续费/.test(detail) ? "自动续费" : "续费方式未记录";
+      row.append(check,document.createTextNode(ev.title+" · "+ev.date+" · "+renewal));
+      box.append(row);
+    });
+    assistantState = {selected};
+    if(items.length) box.append(aiEl("p","ai-meta","勾选后可以说“把这些放进订阅组”。"));
+    return true;
+  }
+  if(kind === "group"){
+    const name = fromText(op.group);
+    const items = active.filter(ev=>previous.selected?.has(ev.id));
+    if(!name || !items.length) throw new Error("请先在会员列表中勾选卡片，并说出目标分组。");
+    const versions = items.map(ev=>ev.updatedAt);
+    const box = assistantBlock("移至「"+name+"」");
+    items.forEach(ev=>box.append(aiEl("p","ai-meta",ev.title+" · "+(ev.group || "未分组")+" → "+name)));
+    assistantAction(box,"确认移动",()=>{
+      if(gsBroken){ aiStatus.textContent="分组暂不可用，请刷新后重试。"; return; }
+      const current = liveEvents();
+      if(items.some((ev,i)=>!current.includes(ev)||isArchived(ev)||ev.updatedAt!==versions[i])) {aiStatus.textContent="卡片已变化，请重新查询。";return;}
+      const now=Date.now();
+      if(!gsSafe(()=>{gsEnsure(name,now);return true;},false)){aiStatus.textContent="分组暂不可用，请刷新后重试。";return;}
+      items.filter(ev=>ev.group!==name).forEach(ev=>{
+        if(!isPinned(ev)) ev.order=joinOrder(ev,name);
+        ev.group=name; ev.updatedAt=now; delete ev.demo;
+      });
+      if(!isExpanded(name)) state.expanded.push(name);
+      save(); queueSync(); render(); assistantState={}; assistantBlock("已移至「"+name+"」");
+    });
+    return true;
+  }
+  if(kind === "weekends" && terms.length){
+    pick(active.filter(ev=>assistantMatch(ev,terms)), ev=>{
+      const dates=[], start=today(), end=parseYMD(ev.date);
+      for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){
+        if(d.getDay()!==6) continue;
+        const sunday=new Date(d); sunday.setDate(d.getDate()+1);
+        if(sunday<end) dates.push([ymd(d),ymd(sunday)]);
+      }
+      const box=assistantBlock(ev.title+"前还有 "+dates.length+" 个完整周末");
+      dates.forEach(pair=>box.append(aiEl("p","ai-meta",pair.join(" 至 "))));
+      assistantState={id:ev.id,weekends:dates.map(pair=>pair[0])};
+      assistantShowCard(box,ev);
+    }); return true;
+  }
+  return false;
+}
+function assistantFlags(){
+  const flags = ["id","anchor","draft","weekends","missing"].filter(key => assistantState[key]);
+  if(assistantState.selected?.size) flags.push("selected");
+  return flags;
+}
+function assistantBare(text){
+  return /^[\p{L}\p{N}· -]{1,36}$/u.test(text) &&
+    !/新建|创建|新增|添加|安排|记录|查找|筛选|只看|过滤|归档|还有|几天|多久|哪|什么时候|如何|帮我|明天|今天|后天|昨天|下周|到期|提前|改成|放进|周末|整理|最忙|最挤/.test(text);
+}
+function assistantLookup(source){
+  srAiPlan=null; srRender(); aiStatus.textContent=""; aiText.blur();
+  const list=liveEvents().filter(ev=>assistantMatch(ev,[source]));
+  const box=assistantBlock(list.length ? "找到 "+list.length+" 张相关卡片" : "没有找到「"+source+"」");
+  list.forEach(ev=>assistantShowCard(box,ev));
+  assistantState=list.length===1 ? {id:list[0].id,anchor:list[0].date} : {};
+  assistantAction(box,"新建「"+source+"」",()=>{
+    const draft=assistantDraft(source,"",source);
+    assistantState={draft}; aiShowDrafts([draft]);
+  });
+}
+
 function aiEl(tag, className, text){
   var node = document.createElement(tag);
   if(className) node.className = className;
@@ -9546,6 +9742,7 @@ function aiBusy(on){
   aiPanel.setAttribute("aria-busy", String(on));
 }
 function aiClose(){
+  assistantState = {};
   if(aiPending) aiPending.abort();
   aiPending = null;
   aiBusy(false);
@@ -9682,7 +9879,6 @@ aiFile.addEventListener("change", async function(){
 });
 aiText.addEventListener("input", function(){
   if(srAiPlan){ srAiPlan = null; srRender(); }
-  aiResults.replaceChildren();
   aiStatus.textContent = "";
 });
 [aiText, aiKeyInput].forEach(function(field){
@@ -9702,6 +9898,7 @@ function aiApplyFilter(plan){
   window.scrollTo(0, 0);
 }
 function aiShowDrafts(drafts){
+  aiResults.replaceChildren();
   aiRenderDrafts(drafts);
   aiStatus.textContent = "已识别 " + drafts.length + " 条草稿";
 }
@@ -9711,6 +9908,7 @@ aiRun.addEventListener("click", async function(){
   if(!source){ aiStatus.textContent = "请输入要处理的内容"; aiText.focus(); return; }
   if(!window.ScheduleAI){ aiStatus.textContent = "AI 脚本未加载，请刷新网站后重试。"; return; }
   var base = ymd(today());
+  if(!assistantFlags().length && assistantBare(source) && liveEvents().some(ev=>ScheduleAI.norm(ev.title)===ScheduleAI.norm(source))){ assistantLookup(source); return; }
   var local = !aiKey || location.protocol === "file:" ? ScheduleAI.localDeadline(source, base, allGroups(), liveEvents()) : null;
   if(local){
     srAiPlan = null;
@@ -9721,14 +9919,19 @@ aiRun.addEventListener("click", async function(){
     aiShowDrafts([local]);
     return;
   }
+  if(!aiKey && assistantBare(source)){ assistantLookup(source); return; }
   var controller = aiBegin("正在识别…");
   if(!controller) return;
   srAiPlan = null;
   srRender();
   aiText.blur();
   try{
-    var data = await aiRequest("command", {text:source}, controller);
+    var data = await aiRequest("command", {text:source, context:assistantFlags()}, controller);
     if(aiPending !== controller) return;
+    if(assistantRun(data,source,base)){ if(aiStatus.textContent==="正在识别…") aiStatus.textContent=""; return; }
+    if(assistantBare(source) &&
+       (data.intent === "lookup" || data.intent === "create" && data.events?.length === 1 &&
+        data.events[0].title === source && !data.events[0].dateText)){ assistantLookup(source); return; }
     var intent = ScheduleAI.intent(data, source);
     if(intent === "create"){
       var groups = allGroups();
@@ -9739,6 +9942,7 @@ aiRun.addEventListener("click", async function(){
         if(fallback) drafts = [fallback];
       }
       if(!drafts.length) throw new Error("没能提取出可核对的草稿。可以补上事件名称和日期，或写明还有几天到期。");
+      assistantState = drafts.length === 1 ? {draft:drafts[0],anchor:drafts[0].date} : {};
       aiShowDrafts(drafts);
       return;
     }
@@ -9748,6 +9952,13 @@ aiRun.addEventListener("click", async function(){
     if(!plan) throw new Error("这句话还不能转成明确条件，请补充日期、关键词或分组。");
     plan.input = source;
     if(intent === "filter"){ aiApplyFilter(plan); return; }
+    assistantState = {};
+    if(plan.answer === "remaining" && plan.terms.length){
+      const candidates = liveEvents().filter(ev => aiMatches(ev,today(),Object.assign({},plan,{answer:"",state:plan.state==="due" && plan.duration===null ? "" : plan.state})));
+      aiStatus.textContent = "";
+      assistantChoose(candidates,plan.terms,assistantAnswer);
+      return;
+    }
     srAiPlan = plan;
     aiStatus.textContent = "";
     srRender();
@@ -9793,6 +10004,7 @@ function aiSaveDrafts(drafts){
     addSchedule(aiDraftFields(draft), now);
     saved.push(draft.title);
   });
+  if(saved.length) assistantState = {};
   if(!saved.length){ aiStatus.textContent = "所选日程已经存在。"; return; }
   pruneExpanded();
   save();
@@ -9927,8 +10139,8 @@ function aiMatches(ev, t, plan){
   if((plan.scope === "active" && archived) || (plan.scope === "archived" && !archived)) return false;
   if(plan.pinned && !isPinned(ev)) return false;
   if(plan.group && ScheduleAI.norm((ev.group || "").trim()) !== ScheduleAI.norm(plan.group)) return false;
-  var text = ScheduleAI.norm([ev.title, ev.note, ev.group].join("\n\u0000"));
-  if(!plan.terms.every(function(term){ return text.includes(ScheduleAI.norm(term)); })) return false;
+
+  if(!assistantMatch(ev,plan.terms)) return false;
   var base = archived ? arDay(ev) : t;
   var r = resolve(ev, base);
   if(plan.dates && (!r || ymd(r.date) < plan.dates[0] || ymd(r.date) > plan.dates[1])) return false;

@@ -14,6 +14,9 @@ prompts.command = [
   "新建日程应给出可直接保存的设置。会员、套餐、付费服务的到期或续费点，category 用 subscription。一般活动不用写 category。若用户直接指定计算口径，再给 dayCount（calendar 或 exclude）和逐字的 dayCountText。明确说还剩 N 天时给 offset.basis=remaining；说 N 天后或某月某日到期时保留原文，不当成剩余天数。",
   "用户直接指定分组时填 group，要求新建分组时还要给逐字的 groupInstruction。未指定时提取原文里有辨识度的名称 subject，并按事件含义给最多 6 个简短类别词作为 groupHints，例如会员到期给订阅、会员或续费。由浏览器在本机日程和分组中匹配。note 提取原文中适合保留的额外说明。明确要求置顶时填逐字的 pinText。明确指定颜色时填 color（blue、orange、red、green、purple、gray）及逐字的 colorText。没有要求时保留默认颜色与置顶状态。",
   "query 和 filter 字段规范：" + prompts.query,
+  "下列专用操作优先。输入含 text 和 context 可用上下文类型。仅输入一个事件名称如理发、妈妈生日，返回 {intent:'lookup'}。明确添加才新建；含日期的待办陈述仍新建。生日问答用 query.answer=remaining，把称呼和生日拆成原文关键词。不要把妈妈和岳母混同。",
+  "要算目标前完整周末，返回 {operation:{kind:'weekends',terms:[原文事件关键词]}}。询问这周怎么安排或希望按天规划，返回 {operation:{kind:'agenda',rangeText:原文范围}}。询问哪几天最忙，用 {operation:{kind:'busy',rangeText:原文范围}}。整理或比较会员用 {operation:{kind:'subscriptions'}}。把已勾选的卡移入组，用 {operation:{kind:'group',group:原文组名}}。",
+  "有 id 且无 draft，明确要改该卡日期如改到周五，返回 {operation:{kind:'reschedule',dateText:原文日期}}。有 anchor、draft、missing 或 weekends 上下文且用户承接上轮补日期、提前安排、改草稿、用最后一个周末时，返回 {operation:{kind:'follow',title:原文中新事项名,durationText:原文提前的时长例如三天,dateText:原文日期,slot:'last'}}。没提供的字段省略，slot 仅明确最后一个周末才给。独立新问题照常处理。截图或通知每个截止、报名、考试分别提取并附 source，无日期留空。",
   "按整句要达成的结果选择工具。询问某条已有日程的到期时间或剩余天数时，用 query.answer=remaining，terms 填原文里的事件名或有辨识度的关键词。几天、什么时候等疑问词是用户想知道的答案，查询的 durationText 和 rangeText 留空。用户明确给了一个数字区间并问范围内有哪些日程时，才把区间放进查询条件。已有日程和真实的剩余天数由浏览器获取，不作猜测。",
   '输入「我的优酷会员还有30天到期」 → {"intent":"create","events":[{"source":"我的优酷会员还有30天到期","title":"优酷会员到期","titleParts":["优酷会员","到期"],"dateText":"还有30天到期","offset":{"durationText":"30天","direction":"after","basis":"remaining"},"category":"subscription","groupHints":["订阅","会员","续费"]}]}。',
   '输入「我的Codex还有几天到期」 → {"intent":"query","query":{"state":"due","answer":"remaining","terms":["Codex"]}}。',
@@ -55,6 +58,10 @@ module.exports = async function handler(req, res){
       return res.status(400).json({error:"请输入有效内容，或缩短文字后重试。"});
     }
     content = body.text;
+    if(task === "command"){
+      const flags = Array.isArray(body.context) ? body.context.filter(x=>["id","anchor","draft","weekends","selected","missing"].includes(x)) : [];
+      content = JSON.stringify({text:body.text, context:flags});
+    }
   }
   try{
     const result = await fetch(BASE, {
