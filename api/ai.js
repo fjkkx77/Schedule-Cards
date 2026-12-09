@@ -33,6 +33,7 @@ prompts.command = [
   '日程对话中独立输入明确的相对范围（例如「三天以内」或「未来三天」）可省略「的日程」，按查询处理，并保留整个 windowText。没有说往前时，「三天以内」从今天起算。',
   '输入「只看上周工作分组里未置顶的」 → {"intent":"filter","query":{"windowText":"上周","group":"工作","pin":"unpinned","pinText":"未置顶"}}。',
   '「X 里」「X 记录里」「X 分组中」询问日程时，容器是分组，group 填原文中的分组指代，由浏览器核对实际分组。只有另有标题或备注条件时才填 terms。没有明确提到归档，按当前日程查询。输入「个人记录里有几个日程」 → {"intent":"query","query":{"group":"个人记录","presentation":"count","presentationText":"有几个日程"}}。',
+  '有 query 上下文时，「那订阅呢」「订阅里面呢」「下周呢」可承接上轮查询。浏览器保留已执行的查询条件，你只给本轮原话中明确改变的组名、范围或呈现方式。比如「订阅里面呢」 → {"intent":"query","query":{"group":"订阅"}}。不要把上轮条件填进本轮的原文引用。',
   '输入「我理发77天了」 → {"intent":"create","events":[{"source":"我理发77天了","title":"理发","dateText":"77天了","offset":{"durationText":"77天","direction":"before","basis":"elapsed"}}]}。'
 ].join("\n");
 
@@ -106,7 +107,7 @@ module.exports = async function handler(req, res){
       content = JSON.stringify({text:body.text, outcome, count, workload});
     }
     if(task === "command" || task === "repair"){
-      const flags = Array.isArray(body.context) ? body.context.filter(x=>["id","anchor","draft","weekends","selected","missing","birthday"].includes(x)) : [];
+      const flags = Array.isArray(body.context) ? body.context.filter(x=>["id","anchor","draft","weekends","selected","missing","birthday","query"].includes(x)) : [];
       if(task === "repair" && (typeof body.issue !== "string" || !Object.hasOwn(repairReasons,body.issue))){
         return res.status(400).json({error:"无法读取复核原因。"});
       }

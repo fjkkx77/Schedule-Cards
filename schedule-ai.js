@@ -467,7 +467,7 @@
   const groupQuotes = "[「『“\"《]?(NAME)[」』”\"》]?";
   const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 
-  function queryGroup(input, groups){
+  function queryGroup(input, groups, continuation = false){
     const text = norm(input), names = new Map(), aliases = new Map();
     // Full names take precedence over the colloquial use of 记录 as a suffix.
     for(const group of groups){
@@ -481,7 +481,11 @@
     const options = new Map([...aliases,...names]);
     const namePattern = [...options.keys()].sort((a,b)=>b.length-a.length).map(escapePattern).join("|");
     const references = [];
-    if(namePattern){
+    const bareName = continuation && [text,text.replace(/的$/,"")]
+      .map(value=>value.replace(/^[「『“"《]|[」』”"》]$/g,"")).find(name=>options.has(name));
+    if(bareName){
+      references.push({start:0,end:text.length,name:bareName});
+    }else if(namePattern){
       const name = groupQuotes.replace("NAME",()=>namePattern);
       const pattern = new RegExp("分组[:：]?" + name + "(?:" + groupPlace + "|(?=$|[的有共，,。？?]))|" +
         name + "(?:" + groupTail + "|(?=的(?:日程|安排|事项|卡片|事件)))","g");
@@ -498,7 +502,8 @@
     if(references.length){
       const matches = [...new Set(references.flatMap(ref=>options.get(ref.name)))];
       const rest = references.reduceRight((result,{start,end})=>result.slice(0,start) + result.slice(end),text);
-      const another = new RegExp("^[和与及、][^，,？?]+?" + groupTail + "(?=各|分别|一共|共有|有)").test(rest);
+      const another = new RegExp("^[和与及、][^，,？?]+?" + groupTail + "(?=各|分别|一共|共有|有)").test(rest) ||
+        continuation && /[和与及、](?:各|分别)/.test(rest);
       const message = matches.length > 1 ? "你想查哪个分组？「" + matches.join("」、「") + "」。" :
         another ? "请确认这次要查的一个分组。" : "";
       return {group:matches.length === 1 ? matches[0] : "", rest, message};
@@ -506,7 +511,8 @@
 
     // A named container in a standalone group question must not turn into a search across the whole site.
     const plain = {group:"",rest:text,message:""};
-    const unknown = new RegExp("^(.+?)" + groupTail + "(?=的?(?:有|共|一共|总共|日程|安排|事项|卡片|事件))").exec(text);
+    const unknown = new RegExp("^(.+?)" + groupTail + "(?=的?(?:有|共|一共|总共|日程|安排|事项|卡片|事件)" +
+      (continuation ? "|$" : "") + ")").exec(text);
     if(!unknown) return plain;
     const end = unknown[0].length;
     // A time limit can end with 内 too, including after a lead such as 请问 or 归档区里.
@@ -610,14 +616,6 @@
     if(!finalState && !window.text && !group && !terms.length && !pinned && !unpinned && scope === "active" && !all){
       throw new InterpretationError("filters","你想查哪段时间、哪个分组，或哪条日程？");
     }
-    const labels = [];
-    const stateLabels = {due:"倒数到期",up:"正数",overdue:"已过期"};
-    if(scope !== "active") labels.push(scope === "archived" ? "归档区" : "含归档");
-    if(finalState) labels.push(stateLabels[finalState] + (window.duration === null ? "" : " · " + window.text));
-    if(window.dates) labels.push(window.dates[0] === window.dates[1] ? window.dates[0] : window.dates.join(" 至 "));
-    if(group) labels.push("分组 " + group);
-    if(terms.length) labels.push(terms.join("、"));
-    if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
     const presentationText = get(q.presentationText,70,conditions);
     const presentation = /最忙|(?:安排|日程|事情|事项)最多|最多(?:的)?(?:安排|日程|事情|事项)/.test(conditions) ? "busy" :
       /按天|逐日|(?:这|本|下|上)(?:周|个?月)怎么安排/.test(conditions) ? "agenda" :
@@ -626,8 +624,20 @@
     if((presentation === "busy" || presentation === "agenda") && !window.dates){
       throw new InterpretationError("window","你想看哪段时间的安排？");
     }
-    return {scope,state:finalState,dates:window.dates,duration:window.duration,group,terms,pinned,unpinned,answer,presentation,
-      summary:labels.join(" · ") || "全部未归档日程"};
+    const plan = {scope,state:finalState,dates:window.dates,duration:window.duration,windowText:window.text,
+      group,terms,pinned,unpinned,answer,presentation};
+    return {...plan,summary:querySummary(plan)};
+  }
+  function querySummary({scope,state,dates,duration,windowText,group,terms,pinned,unpinned}){
+    const labels = [];
+    const stateLabels = {due:"倒数到期",up:"正数",overdue:"已过期"};
+    if(scope !== "active") labels.push(scope === "archived" ? "归档区" : "含归档");
+    if(state) labels.push(stateLabels[state] + (duration === null ? "" : " · " + windowText));
+    if(dates) labels.push(dates[0] === dates[1] ? dates[0] : dates.join(" 至 "));
+    if(group) labels.push("分组 " + group);
+    if(terms.length) labels.push(terms.join("、"));
+    if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
+    return labels.join(" · ") || "全部未归档日程";
   }
   function localQuery(input, base, groups){
     if(input.length > 300) return null;
@@ -646,6 +656,44 @@
     if(ref.message) return {intent:"clarify",message:ref.message};
     const plan = query({query:{}},input,base,groups);
     return plan ? {intent:filterRequest.test(norm(input)) ? "filter" : "query",plan} : null;
+  }
+  const queryFollowLead = /^(?:那(?:么)?(?:就)?(?:再看(?:看|一下)?|换(?:成|到)|改查)?|再看(?:看|一下)?|换(?:成|到)|改查)/;
+  const archiveFollow = /^(?:不?(?:含|包括)(?:已)?归档|(?:连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|(?:只看)?(?:归档区(?:里面|里边|里|中|内)?|已归档|未归档|归档的))(?:的)?$/;
+  const pinFollow = /^(?:只看|仅看)?(?:未|不|没(?:有)?|已)?置顶(?:的)?$/;
+  function followQuery(input, base, groups, previous){
+    if(!previous || input.length > 300) return null;
+    const text = norm(input).replace(/[?!。！？]+$/g,"");
+    if(!queryFollowLead.test(text) && !text.endsWith("呢")) return null;
+    const subject = text.replace(queryFollowLead,"").replace(/呢$/,"");
+    if(!subject) return null;
+    const ref = queryGroup(subject,groups,true);
+    if(ref.message) return {intent:"clarify",message:ref.message};
+    const rest = ref.rest.replace(/的$/,"");
+    const plan = {...previous.plan};
+    if(ref.group) plan.group = ref.group;
+
+    if(archiveFollow.test(ref.rest)) plan.scope = sourceScope(ref.rest);
+    else if(pinFollow.test(rest)){
+      const {pinned,unpinned} = selection(rest);
+      Object.assign(plan,{pinned,unpinned});
+    }
+    else if(/^(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)(?:日程|安排|事项|卡片)?$|^(?:日程|安排|事项)(?:的)?(?:总数|数量)$/.test(rest)) plan.presentation = "count";
+    else if(/^(?:有)?(?:哪些|什么|啥)(?:日程|安排|事项|卡片)?$/.test(rest)) plan.presentation = "list";
+    else if(rest && timeExpressions(rest).includes(rest)){
+      const state = plan.presentation === "busy" || plan.presentation === "agenda" ? "" : plan.state;
+      try{
+        const window = queryWindow(rest,base,[],state);
+        Object.assign(plan,{dates:window.dates,duration:window.duration,windowText:window.text});
+      }catch(error){
+        if(!(error instanceof InterpretationError)) throw error;
+        return {intent:"clarify",message:error.message};
+      }
+    }else if(rest || !ref.group) return null;
+
+    if(plan.group && !groups.includes(plan.group)){
+      return {intent:"clarify",message:"上一轮的「" + plan.group + "」分组已找不到。你想换查哪个分组？"};
+    }
+    return {intent:previous.intent,plan:{...plan,summary:querySummary(plan)}};
   }
   function reconcileDraft(local, drafts){
     if(drafts.length !== 1) return [local];
@@ -815,5 +863,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
 });

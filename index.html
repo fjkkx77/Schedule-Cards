@@ -2346,7 +2346,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=10"></script>
+<script src="schedule-ai.js?v=11"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9709,7 +9709,7 @@ function aiStartTurn(source){
   turn.append(user,assistant);
   aiTurns.append(turn);
   aiWelcome.hidden = true;
-  aiTurn = {source,reply,status,widgets,summary:"",outcome:"",count:undefined};
+  aiTurn = {source,reply,status,widgets,summary:"",outcome:"",count:undefined,queryContext:old?.queryContext || null};
   aiFollowScroll(true);
   return aiTurn;
 }
@@ -9719,6 +9719,7 @@ function aiPublish(summary, outcome, count){
   turn.summary = /[。！？]$/.test(summary) ? summary : summary + "。";
   turn.outcome = outcome;
   turn.count = count;
+  if(outcome !== "clarify") turn.queryContext = null;
   turn.reply.textContent = turn.summary;
   turn.status.textContent = "";
   aiFollowScroll(follow);
@@ -10034,6 +10035,7 @@ function assistantRun(data, source, base) {
 }
 function assistantFlags(){
   const flags = ["id","anchor","draft","weekends","missing"].filter(key => assistantState[key]);
+  if(aiTurn?.queryContext) flags.push("query");
   if(assistantState.selected?.size) flags.push("selected");
   if(assistantState.id && liveEvents().some(ev=>ev.id===assistantState.id && /生日/.test(ev.title))) flags.push("birthday");
   return flags;
@@ -10392,7 +10394,10 @@ function aiResolve(data,source,base,local){
       matches = matches.filter(ev=>ev.date === matches[0].date);
     }
     assistantChoose(matches,plan.terms,ev=>assistantAnswer(ev,source,true,latest ? plan.terms.join("、") : ""));
-  }else aiQueryCards(plan,route === "filter");
+  }else{
+    aiQueryCards(plan,route === "filter");
+    aiTurn.queryContext = {intent:route === "filter" ? "filter" : "query",plan};
+  }
 }
 async function aiReply(turn,controller,history){
   const body = await aiRequest("answer",{text:turn.source,history,outcome:turn.outcome,count:turn.count,workload:turn.workload},controller);
@@ -10429,7 +10434,9 @@ aiRun.addEventListener("click",async function(){
   const base = ymd(today()), connected = aiKey && location.protocol !== "file:";
   const groups = allGroups();
   const statement = ScheduleAI.localStatement(source,base,groups,liveEvents());
-  const local = ScheduleAI.localQuery(source,base,aiQueryGroups()) || (statement ? {intent:"create",draft:statement} : null);
+  const queryGroups = aiQueryGroups();
+  const local = ScheduleAI.followQuery(source,base,queryGroups,aiTurn?.queryContext) ||
+    ScheduleAI.localQuery(source,base,queryGroups) || (statement ? {intent:"create",draft:statement} : null);
   const birthday = !connected && aiBirthdayQuestion(source);
   const bare = !connected && assistantBare(source);
   if(!connected && !local && !birthday && !bare){ aiBegin(""); return; }

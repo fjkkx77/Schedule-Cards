@@ -364,6 +364,45 @@ test("group queries keep additional constraints and flag unresolvable group name
   assert.throws(()=>make("有几条理发日程",{terms:["理发"],scope:"all",scopeText:"理发"}),/确认是否要包含归档/);
 });
 
+test("a group follow-up keeps the previous count and replaces only the group", () => {
+  const groups = ["个人","订阅","订阅备份","工作"];
+  const previous = ai.localQuery("个人里面有几个日程",today,groups);
+  for(const source of ["订阅里面呢","那订阅呢？","订阅的呢","那换成「订阅」呢","订阅分组呢"]){
+    const follow = ai.followQuery(source,today,groups,previous);
+    assert.equal(ai.commandRoute({intent:"clarify",reason:"evidence"},source,follow),"query",source);
+    assert.deepEqual([follow.plan.group,follow.plan.presentation,follow.plan.scope,follow.plan.summary],
+      ["订阅","count","active","分组 订阅"],source);
+  }
+  assert.equal(previous.plan.group,"个人");
+  assert.equal(ai.followQuery("从未建过的组里呢",today,groups,previous).intent,"clarify");
+  assert.equal(ai.followQuery("那订阅和工作里各有几条呢",today,groups,previous).intent,"clarify");
+  for(const source of ["订阅里面有几个日程","三天以内","那把订阅删掉呢","那提前三天提醒我呢"]){
+    assert.equal(ai.followQuery(source,today,groups,previous),null,source);
+  }
+  assert.equal(ai.followQuery("订阅里面呢",today,groups,null),null);
+});
+
+test("query follow-ups retain time, keywords and status, and can change an explicit condition", () => {
+  const groups = ["个人","订阅"];
+  const first = ai.query({query:{terms:["账单"]}},"未来七天个人分组内未置顶的账单有几条",today,groups,true);
+  const follow = (text,previous)=>ai.followQuery(text,today,groups,previous);
+  const second = follow("订阅里呢",{intent:"query",plan:first});
+  assert.deepEqual([second.plan.group,second.plan.dates,second.plan.terms,second.plan.unpinned,second.plan.presentation],
+    ["订阅",first.dates,["账单"],true,"count"]);
+  const third = follow("下周呢",second);
+  assert.deepEqual([third.plan.group,third.plan.dates], ["订阅",["2026-12-14","2026-12-20"]]);
+  const fourth = follow("归档的呢",third);
+  assert.equal(fourth.plan.scope,"archived");
+  const fifth = follow("含归档呢",fourth);
+  assert.equal(fifth.plan.scope,"all");
+  const sixth = follow("已置顶的呢",fifth);
+  assert.deepEqual([sixth.plan.scope,sixth.plan.pinned,sixth.plan.unpinned],["all",true,false]);
+  const seventh = follow("有哪些日程呢",sixth);
+  assert.deepEqual([seventh.plan.group,seventh.plan.presentation,seventh.plan.terms],["订阅","list",["账单"]]);
+  assert.equal(follow("多少条呢",seventh).plan.presentation,"count");
+  assert.equal(ai.followQuery("下周呢",today,["个人"],seventh).intent,"clarify");
+});
+
 test("semantic filter evidence is accepted only when it was present in the user input", () => {
   const source = "眼看就作废的服务有哪些";
   const plan = ai.query({query:{state:"due",stateText:"眼看就作废",terms:["服务"]}},source,today,[]);
