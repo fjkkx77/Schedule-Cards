@@ -1,5 +1,6 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
+const {EventEmitter} = require("node:events");
 const ai = require("../schedule-ai.js");
 
 const today = "2026-12-07";
@@ -226,4 +227,136 @@ test("stream passes decoded reply deltas through before the complete response", 
   assert.equal(await ai.streamAnswer(net,text=>values.push(text)),"请看[[核对结果]]");
   assert.deepEqual(values,["请看","请看[[核对结果]]"]);
   await assert.rejects(ai.streamAnswer(new Response(packet("半句")).body,()=>{}),/中断/);
+});
+
+test("the same calendar window works across model fields, missing fields and everyday wording", () => {
+  const inputs = [
+    ["7天之内的日程","7天之内"],
+    ["未来七天我有什么安排？","未来七天"],
+    ["帮我看看往后一周有什么日程","往后一周"],
+    ["接下来的一个星期有哪些事项","接下来的一个星期"],
+    ["７天以内有什么日程","７天以内"]
+  ];
+  for(const [source, text] of inputs){
+    for(const query of [
+      {window:{text,basis:"calendar"}}, {rangeText:text}, {durationText:text},
+      {state:"due",durationText:text,terms:[text]}, {}
+    ]){
+      const plan = ai.query({query},source,today,[]);
+      assert.deepEqual(plan?.dates,["2026-12-07","2026-12-14"],JSON.stringify({source,query}));
+      assert.equal(plan.state,"");
+      assert.equal(plan.duration,null);
+      assert.deepEqual(plan.terms,[]);
+    }
+  }
+});
+
+test("calendar dates, countdown days and elapsed days use different execution data", () => {
+  const run = (source,query={})=>ai.query({query},source,today,["订阅"]);
+  const due = run("30天内有哪些订阅要到期？",{rangeText:"30天内",terms:["订阅"]});
+  assert.deepEqual([due?.state,due?.duration,due?.dates],["due",30,null]);
+  const calendar = run("接下来两周有哪些日程到期",{durationText:"两周"});
+  assert.deepEqual([calendar?.state,calendar?.duration,calendar?.dates],["due",null,["2026-12-07","2026-12-21"]]);
+  const elapsed = run("有哪些正数日程累计不超过两周？");
+  assert.deepEqual([elapsed?.state,elapsed?.duration,elapsed?.dates],["up",14,null]);
+  assert.deepEqual(run("过去一周的日程").dates,["2026-11-30","2026-12-07"]);
+  assert.deepEqual(run("12月10日至12月15日有什么安排").dates,["2026-12-10","2026-12-15"]);
+  assert.deepEqual(run("这周订阅分组的日程",{rangeText:"周"}).group,"订阅");
+  assert.equal(run("只看未置顶的日程").unpinned,true);
+  assert.equal(run("含归档的未来7天日程",{scope:"archived"}),null);
+  assert.equal(run("未来七天或下个月的日程",{rangeText:"未来七天"}),null);
+  assert.equal(run("未来1.5天的日程",{rangeText:"5天"}),null);
+  assert.deepEqual(run("未来17天有哪些安排",{durationText:"7天"}).dates,["2026-12-07","2026-12-24"]);
+});
+
+test("routing keeps an independent calendar question out of previous-card context", () => {
+  const input = "7天之内的日程";
+  const plan = ai.localQuery(input,today,[]);
+  assert.equal(plan?.intent,"query");
+  assert.deepEqual(plan?.plan.dates,["2026-12-07","2026-12-14"]);
+  assert.equal(ai.localQuery("只看下周未置顶的日程",today,[]).intent,"filter");
+  assert.equal(ai.localQuery("把下周的日程删掉",today,[]),null);
+  assert.equal(ai.localQuery("未来七天的日程有几条？",today,[]).plan.presentation,"count");
+  assert.equal(ai.localQuery("7天之后去银行",today,[]),null);
+  assert.equal(ai.localQuery("查未来7天的读书安排",today,[]),null);
+  assert.equal(ai.commandRoute({operation:{kind:"recall"}},input,plan),"query");
+  assert.equal(ai.commandRoute({intent:"query",operation:{kind:"changed"}},input),"");
+  assert.equal(ai.commandRoute({intent:"lookup"},"烫发"),"lookup");
+});
+
+test("complete duration statements survive incorrect routing across event names and amounts", () => {
+  for(const [name,days] of [["视频会员",185],["储存空间订阅",302],["健身房会员",2],["保险",41]]){
+    const source = "我的" + name + "还有" + days + "天到期";
+    const draft = ai.localStatement(source,today,["订阅"],[]);
+    const offset = (Date.parse(draft.date) - Date.parse(today))/86400000;
+    assert.equal(offset,days + Number(draft.excl),source);
+    assert.equal(draft.title,name + "到期");
+    assert.equal(ai.commandRoute({intent:"unknown"},source,{intent:"create",draft}),"create");
+    assert.deepEqual(ai.reconcileDraft(draft,[]),[draft]);
+    assert.deepEqual(ai.reconcileDraft(draft,[{...draft,date:today}]),[draft]);
+  }
+  for(const source of ["我理发77天了","77天前我理发","我上次理发是77天前","距离上次理发已经七十七天了"]){
+    const draft = ai.localStatement(source,today);
+    assert.deepEqual([draft?.title,draft?.mode,draft?.date,draft?.excl],["理发","up","2026-09-21",false],source);
+  }
+  for(const source of ["我理发77天了吗","我是不是理发77天了","我想理发77天了","我理发7.5天了","我理发77天了，同时下周染发"]){
+    assert.equal(ai.localStatement(source,today),null,source);
+  }
+  const source = "距上次维护设备共计过去九天";
+  const [draft] = ai.drafts({events:[{source,title:"维护设备",dateText:"共计过去九天",
+    offset:{durationText:"九天",direction:"before",basis:"elapsed"}}]},source,today,[]);
+  assert.deepEqual([draft?.mode,draft?.date],["up","2026-11-28"]);
+});
+
+test("semantic filter evidence is accepted only when it was present in the user input", () => {
+  const source = "眼看就作废的服务有哪些";
+  const plan = ai.query({query:{state:"due",stateText:"眼看就作废",terms:["服务"]}},source,today,[]);
+  assert.equal(plan.state,"due");
+  assert.throws(()=>ai.query({query:{state:"due",stateText:"快到期",terms:["服务"]}},source,today,[]),
+    error=>error instanceof ai.InterpretationError && error.code === "evidence");
+  assert.equal(ai.localQuery("下周",today,[]),null);
+});
+
+test("calendar rules share one set of bounds across weekdays, weekends and longer periods", () => {
+  const query = (text,base=today)=>ai.query({query:{}},text,base,[]);
+  assert.deepEqual(query("这个周末有啥安排").dates,["2026-12-12","2026-12-13"]);
+  assert.deepEqual(query("未来一个月的日程","2027-01-31").dates,["2027-01-31","2027-02-28"]);
+  assert.deepEqual(query("过去一年有哪些安排","2028-02-29").dates,["2027-02-28","2028-02-29"]);
+  assert.deepEqual(query("12月11日星期五的日程").dates,["2026-12-11","2026-12-11"]);
+  assert.equal(query("12月11日星期一的日程"),null);
+  assert.equal(query("不含归档的未来两天日程").scope,"active");
+  assert.equal(ai.localStatement("我用 Apple Music 77天了",today).title,"用 Apple Music");
+});
+
+test("the API supports one explicit repair request and signals blank model output", async t => {
+  const handler = require("../api/ai.js");
+  const requests = [];
+  t.mock.method(globalThis,"fetch",async (url, options)=>{
+    const payload = JSON.parse(options.body);
+    requests.push({url,payload});
+    const user = JSON.parse(payload.messages.at(-1).content);
+    const content = user.issue ? JSON.stringify({intent:"query",query:{windowText:"未来七天"}}) : "  ";
+    return Response.json({choices:[{finish_reason:"stop",message:{content}}]});
+  });
+  async function call(task, issue){
+    const response = new EventEmitter();
+    response.setHeader = ()=>{};
+    response.status = status=>{response.statusCode = status; return response;};
+    response.json = result=>{response.result = result;};
+    await handler({method:"POST",headers:{"content-type":"application/json",authorization:"Bearer sk-synthetic-test"},
+      body:{task,text:"未来七天有哪些日程",context:["id","unknown"],issue}},response);
+    return [response.statusCode,response.result];
+  }
+  const [firstStatus,first] = await call("command");
+  assert.equal(firstStatus,422);
+  assert.equal(first.issue,"intent");
+  const [secondStatus,second] = await call("repair",first.issue);
+  assert.equal(secondStatus,200);
+  assert.equal(second.query.windowText,"未来七天");
+  assert.equal((await call("repair","forged"))[0],400);
+  assert.equal(requests.length,2);
+  assert.match(requests[1].payload.messages[0].content,/上一次解释未通过/);
+  assert.deepEqual(JSON.parse(requests[1].payload.messages.at(-1).content),{
+    text:"未来七天有哪些日程",context:["id"],issue:ai.repairReasons.intent
+  });
 });

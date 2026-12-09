@@ -106,9 +106,45 @@
     if(!Number.isInteger(hour) || hour > 23 || minute > 59 || !Number.isInteger(minute)) return "";
     return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
   }
+  const windowPrefix = "接下来(?:的)?|接着的|未来|今后|往后|此后|过去|最近|近|往前|前";
+  const metricUnit = "天|日|周|个?(?:星期|礼拜)";
+  const windowUnit = metricUnit + "|个?月|年";
+  const relativeWindow = new RegExp("^(" + windowPrefix + ")?(" + part + ")(" + windowUnit + ")(之?内|以内)?$");
+  const limitWindow = new RegExp("^(?:不超过|不满|至多|最多|小于|少于)?(" + part + ")(" + metricUnit + ")(之?内|以内|以下)?$");
+  const windowLimitToken = "(?:(?:不超过|不满|至多|最多|小于|少于)" + part + "(?:" + windowUnit + ")|" +
+    part + "(?:" + windowUnit + ")(?:之?内|以内|以下))";
+  const weekdayToken = "(?:上上|下下|上|下|本|这)?(?:周|星期|礼拜)[一二三四五六日天]";
+  const weekend = "(?:上上|下下|本|这(?:个)?|上(?:个)?|下(?:个)?)?周末";
+  const namedPeriod = "(?:" + weekend + "|(?:上上|下下|上|下|本|这)(?:周|星期|礼拜)|(?:上个?|下个?|本|这个?)月)";
+  const monthDay = "(?:(?:" + part + "|明|今|去)年)?" + part + "月" + part + "(?:日|号)?";
+  const singleDay = "(?:[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}|" + monthDay + "|" + weekdayToken +
+    "|大后天|今天|今日|今早|今晚|昨天|昨日|昨晚|前天|明天|明日|明早|明晚|后天|(?:(?:上个?|下个?|本|这个?)月|月)(?:底|末|最后一天))";
+  const priorNumeric = "(?<![0-9〇零一二三四五六七八九十两.负−-])";
+  function timeExpressions(input){
+    const text = norm(input).replace(/[「『“]([^」』”]+)[」』”]/g,(whole,inner)=>
+      range(inner,"2000-06-15") ? inner : " ".repeat(whole.length));
+    const re = new RegExp(priorNumeric + "(?:" + singleDay + "(?:至|到|[~—])(?:" + singleDay +
+      "|" + part + "(?:日|号))|(?:" + windowPrefix + ")" + part + "(?:" + windowUnit + ")(?:之?内|以内)?|" +
+      windowLimitToken + "|" + singleDay + "|" + namedPeriod + ")", "g");
+    return [...new Set(text.match(re) || [])];
+  }
+  function windowDays(text){
+    const m = limitWindow.exec(text);
+    if(!m) return null;
+    const count = integer(m[1]) * (/天|日/.test(m[2]) ? 1 : 7);
+    if(!Number.isInteger(count) || count > 3650) return null;
+    return /^(?:不满|小于|少于)/.test(text) ? count - 1 : count;
+  }
   function range(text, base){
     const s = norm(text);
-    let m = /^(上上|下下|本|这|上|下)(?:周|星期|礼拜)$/.exec(s);
+    let m = new RegExp("^(" + weekend + ")$").exec(s);
+    if(m){
+      const offsets = {"上上":-2,"下下":2,"上":-1,"下":1};
+      const lead = m[1].replace(/(?:个)?周末$/,"");
+      const saturday = shift(monday(base),(offsets[lead] || 0) * 7 + 5);
+      return [saturday,shift(saturday,1)];
+    }
+    m = /^(上上|下下|本|这|上|下)(?:周|星期|礼拜)$/.exec(s);
     if(m){
       const offsets = {"上上":-2, "上":-1, "本":0, "这":0, "下":1, "下下":2};
       const start = shift(monday(base), offsets[m[1]] * 7);
@@ -116,16 +152,29 @@
     }
     m = /^(上个?|下个?|本|这(?:个)?)月$/.exec(s);
     if(m) return monthRange(base, m[1].startsWith("下") ? 1 : m[1].startsWith("上") ? -1 : 0);
-    m = new RegExp("^(未来|接下来|往后|过去|最近|近)?(" + part + ")(天|日|周)(之?内)?$").exec(s);
+    m = relativeWindow.exec(s);
     if(m && (m[1] || m[4])){
-      const n = integer(m[2]) * (m[3] === "周" ? 7 : 1);
-      if(!Number.isInteger(n) || n > 3650) return null;
-      return /过去|最近|近/.test(m[1] || "") ? [shift(base, -n), base] : [base, shift(base, n)];
+      const count = integer(m[2]), unit = m[3], past = /^(?:过去|最近|近|往前|前)$/.test(m[1] || "");
+      if(!Number.isInteger(count)) return null;
+      const direction = past ? -1 : 1;
+      let other;
+      if(/月|年/.test(unit)){
+        const months = count * (unit === "年" ? 12 : 1);
+        if(months > 120) return null;
+        const [start,end] = monthRange(base,months*direction);
+        other = start.slice(0,8) + String(Math.min(+base.slice(8),+end.slice(8))).padStart(2,"0");
+      }else{
+        const days = count * (/天|日/.test(unit) ? 1 : 7);
+        if(days > 3650) return null;
+        other = shift(base,days*direction);
+      }
+      return past ? [other,base] : [base,other];
     }
     m = /^(.+?)(?:至|到|[~～—])(.+)$/.exec(s);
     if(m){
       const start = date(m[1], base);
       let end = date(m[2], base);
+      if(start && /^(?:周|星期|礼拜)[一二三四五六日天]$/.test(m[2])) end = date(m[2], start);
       const day = new RegExp("^(" + part + ")(?:日|号)$").exec(m[2]);
       if(!end && start && day) end = strictDate(+start.slice(0, 4), +start.slice(5, 7), integer(day[1]));
       return start && end && start <= end ? [start, end] : null;
@@ -303,6 +352,32 @@
     return {source:input, title:name, date:target, time:"", group,
       mode:"down", warnings:[], excl:subscription, fromDays};
   }
+  function localStatement(input,base,groups = [],history = []){
+    const deadline = localDeadline(input,base,groups,history);
+    if(deadline) return deadline;
+    const text = input.trim().replace(/[。！!]+$/,"")
+      .replace(/^(?:(?:请|帮我|麻烦你?)\s*)?(?:记下|记一下|记录|添加|新建|新增)[：:\s]*/,"");
+    if(text.length > 160 || /[，,；;。！？!?：:\r\n]|多久|多少|几天|吗|是否|是不是|会不会|对不对|如果|左右|大约|差不多|快[要到]|分组|备注|提前|想|打算|准备|计划|没有|还没|还未|不会|删除|修改|归档|置顶|查询|查找/.test(text)) return null;
+    const amount = "(?<amount>" + part + ")\\s*(?<unit>" + relativeUnit + ")";
+    const forms = [
+      "(?<subject>.+?)\\s*(?:到现在|至今)?(?:已经|已|有|过去了)\\s*" + amount + "(?:了)?",
+      "(?<subject>.+?)\\s*" + amount + "了",
+      "(?<subject>.+?)(?:是|在|发生在)" + amount + "前",
+      amount + "前\\s*(?:我)?(?<subject>.+)"
+    ];
+    const raw = text.normalize("NFKC");
+    const matched = forms.map(form=>new RegExp("^" + form + "$").exec(raw)?.groups).find(Boolean);
+    if(!matched) return null;
+    const title = matched.subject.trim().replace(/^(?:距离|距)/,"").replace(/^我的?/,"")
+      .replace(/^(?:上一次|上次)/,"").trim();
+    if(!title || /^(?:还|现在|之前|今天|昨天|明天|那是|这是|有了|是)$/.test(title) ||
+       /(?:还有|还剩|再|超过|不到|至少)$|没|(?:[.．+＋−-]|[0-9〇零一二三四五六七八九十两点])$/.test(title) ||
+       /到期|截止|失效|过期|[0-9〇零一二三四五六七八九十两]+(?:天|周|个月)/.test(title)) return null;
+    const date = relativeDate(base,matched.amount,matched.unit,-1);
+    if(!date) return null;
+    const group = previousGroup(groups,history,title,title);
+    return {source:input,title,date,time:"",group,mode:"up",warnings:[],excl:false,fromDays:true};
+  }
   function drafts(data, input, base, groups, history = []){
     if(!Array.isArray(data?.events)) return [];
     return data.events.slice(0, 16).flatMap(item => {
@@ -314,7 +389,7 @@
       const dateText = draftDateEvidence(source, clean(item.dateText, 50));
       const timeText = timeEvidence(source, clean(item.timeText, 45));
       const modeText = clean(item.modeText, 60);
-      const mode = quoted(source, modeText) && /正数|累计|开始|起算/.test(modeText) ? "up"
+      let mode = quoted(source, modeText) && /正数|累计|开始|起算/.test(modeText) ? "up"
         : quoted(source, modeText) && /自动/.test(modeText) ? "auto" : "down";
       const subscription = subscriptionEvent(source, item);
       const grouping = draftGroup(item, source, title, groups, history, subscription);
@@ -323,6 +398,8 @@
       let value = supportedDate ? date(dateText, base, mode) : "";
       const inferred = !value && supportedDate ? interpretedDate(item.offset, source, dateText, base) : "";
       if(inferred) value = inferred;
+      if(value && item.offset?.basis === "elapsed" && item.offset.direction === "before" &&
+         (inferred || dateText && /前$/.test(dateText))) mode = "up";
       const fromDays = !!value && (new RegExp("^" + remainingDeadline + "$").test(dateText) ||
         !!inferred && item.offset?.basis === "remaining" && item.offset.direction === "after");
       if(excl && fromDays) value = shift(value, 1);
@@ -350,72 +427,172 @@
         && !/不要|不用|别用|不选/.test(colorText) ? item.color : "";
       const pinned = quoted(source, pinText) && /置顶|最上面|顶部|排第一/.test(pinText) &&
         !/取消|不要|不用|别|不置顶/.test(pinText);
-      return [{source, title, date:value, time:clock, ...grouping, mode, warnings, excl, fromDays,
+      return [{source, title, date:value, time:clock, ...grouping, mode, warnings, excl:mode === "up" ? false : excl, fromDays,
         note:quoted(source, note) ? note : "", color, pinned}];
     });
   }
-  function query(data, input, base, groups){
+  const repairReasons = Object.freeze({
+    intent:"未能判定当前请求对应的站内操作",
+    evidence:"模型给出的条件引用在原句中找不到",
+    window:"日期或天数条件缺失、冲突或格式不完整",
+    filters:"日程筛选条件缺失、冲突或无法组合",
+    draft:"没有可核对的新建草稿",
+    details:"现有操作缺少可核对的目标或参数"
+  });
+  class InterpretationError extends Error {
+    constructor(code, message){
+      super(message || repairReasons[code]);
+      this.code = code;
+    }
+  }
+  function sourceScope(input){
+    if(/未归档|不含归档|不包括归档/.test(input)) return "active";
+    if(/含(?:已)?归档|包括归档|连归档|也查归档|所有范围/.test(input)) return "all";
+    return /归档区|已归档|归档的/.test(input) ? "archived" : "active";
+  }
+  function selection(input){
+    const state = /已过期|已经过期|逾期|已到期/.test(input) ? "overdue" :
+      /正数|已累计|累计/.test(input) ? "up" : /倒数|到期|截止/.test(input) ? "due" : "";
+    const unpinned = /未置顶|不置顶|没(?:有)?置顶/.test(input);
+    return {scope:sourceScope(input),state,unpinned,pinned:!unpinned && /置顶/.test(input)};
+  }
+  function queryWindow(input, base, fields, state){
+    const expressions = timeExpressions(input);
+    const weekday = text=>/^(?:周|星期|礼拜)([一二三四五六日天])$/.exec(text);
+    const explicit = expressions.length === 2 && expressions.find(text=>/月|[0-9]{4}[-/.]/.test(text) &&
+      date(text,base) && expressions.some(other=>other !== text && weekday(other)));
+    const dayText = explicit && weekday(expressions.find(text=>text !== explicit))[1].replace("天","日");
+    const sameDay = explicit && WEEK[new Date(date(explicit,base) + "T00:00:00Z").getUTCDay()] === dayText;
+    const [first, ...extra] = sameDay ? [explicit] : expressions;
+    if(extra.length || new RegExp("(?:[.负−-]" + part + "|" + part + "[.]" + part + ")(?:" + windowUnit + ")").test(norm(input))){
+      throw new InterpretationError("window","请确认这次要查的一个时间范围。");
+    }
+    // Use the complete expression from the user's words if the model gave a suffix or put it in another field.
+    if(first && fields.some(text=>text && !first.includes(text) && !(sameDay && weekday(text)))){
+      throw new InterpretationError("window","请确认要查的日期范围或天数。");
+    }
+    const text = first || [...new Set(fields.filter(Boolean))].join(" ");
+    if(!text) return {dates:null,duration:null,text:""};
+    const count = windowDays(text);
+    if(count !== null && (state === "due" || state === "up") &&
+       // An explicit rolling calendar period starts with words like 未来 or 过去.
+       (!first || new RegExp("^(?:" + windowLimitToken + ")$").test(text))){
+      return {dates:null,duration:count,text};
+    }
+    const dates = range(text,base);
+    if(!dates) throw new InterpretationError("window","请确认要查的起止日期，或说清要查未来还是过去几天。");
+    return {dates,duration:null,text};
+  }
+  function query(data, input, base, groups, strict = false){
+    if(!strict){
+      try{ return query(data,input,base,groups,true); }
+      catch(error){ if(error instanceof InterpretationError && error.code !== "evidence") return null; throw error; }
+    }
     const q = data?.query;
-    if(!q || typeof q !== "object" || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(input)) return null;
+    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(input)){
+      throw new InterpretationError("filters","请先说清这次要查的一组条件，我可以按日期、分组或卡片状态查找。");
+    }
     const get = (v, max) => {
+      if(v === undefined || v === null || v === "") return "";
       const text = clean(v, max);
-      if(text && !quoted(input, text)) throw new Error("查询条件缺少原文");
+      if(!text || !quoted(input, text)) throw new InterpretationError("evidence","请确认日程名称或查询条件。");
       return text;
     };
-    const stateLabels = {due:"倒数到期", up:"正数", overdue:"已过期"};
-    const stateEvidence = {due:/倒数|到期|截止|剩余|还剩/, up:/正数|累计|已经|开始/, overdue:/过期|逾期/};
-    let durationText = get(q.durationText, 50);
-    let rangeText = dateEvidence(input, get(q.rangeText, 90));
+    const windowText = get(q.windowText ?? q.window?.text, 100);
+    const durationText = get(q.durationText, 75);
+    const rangeText = dateEvidence(input, get(q.rangeText, 100));
     const groupText = get(q.group, 50);
-    const termList = Array.isArray(q.terms) ? q.terms.slice(0, 8) : [];
-    const terms = [...new Set(termList.map(term => get(term, 35)).filter(Boolean))];
-    const question = /^(?:(?:还(?:有|剩)|剩余|已过)\s*)?(?:几|多少)(?:个)?(?:天|日|周|星期)(?:到期|过期|截止)?$/;
-    const durationAsked = question.test(norm(durationText));
-    const rangeAsked = question.test(norm(rangeText)) || /^(?:什么时候|啥时候|何时|几时|哪(?:一)?天)$/.test(norm(rangeText));
-    const detail = namedQuestion(input, terms);
-    const remaining = q.answer === "remaining" || q.state === "due" && (durationAsked || rangeAsked);
-    const answer = detail === "latest" ? detail : remaining ? "remaining" : detail;
-    if(answer && !terms.length && !groupText) return null;
-    if(answer && durationAsked) durationText = "";
-    if(answer && rangeAsked) rangeText = "";
-    const state = Object.hasOwn(stateLabels, q.state) ? q.state : answer === "remaining" ? "due" : "";
-    if(state && !(state === "due" && answer) && !stateEvidence[state].test(input)) return null;
-    if(/已过期|已经过期|逾期/.test(input) && state !== "overdue") return null;
-    if(/正数|已累计/.test(input) && state !== "up") return null;
-    if(/即将到期|内到期|倒数/.test(input) && state !== "due") return null;
-    const scope = q.scope === "archived" || q.scope === "all" ? q.scope : "active";
-    if(scope !== "active" && !/归档|所有范围|包括归档/.test(input)) return null;
-    if(/含归档|包括归档|含已归档/.test(input) && scope !== "all") return null;
-    if(/归档区|已归档/.test(input) && !/未归档/.test(input) && scope === "active") return null;
-    const pinned = q.pinned === true;
-    if(pinned !== /置顶/.test(input) || /未置顶|不置顶/.test(input)) return null;
-    const dates = rangeText ? range(rangeText, base) : null;
-    if(rangeText && !dates) return null;
-    const weekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(input);
-    if(dates && dates[0] === dates[1] && weekday && !/周|星期|礼拜/.test(rangeText) &&
-       WEEK[new Date(dates[0] + "T00:00:00Z").getUTCDay()] !== (weekday[1] === "天" ? "日" : weekday[1])) return null;
-    if(!dates && /今天|明天|后天|昨天|前天|[上下本这](?:个?月|周|星期)|\d{1,2}月\d{1,2}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(input)) return null;
-    if(!dates && !durationText && new RegExp(part + "(天|日|周)(之?内|以内)").test(input)) return null;
-    let duration = null;
-    if(durationText){
-      const raw = norm(durationText);
-      if(/[.负−-]/.test(raw)) return null;
-      const match = new RegExp("(" + part + ")(天|日|周)").exec(raw);
-      if(!match || (state !== "due" && state !== "up")) return null;
-      duration = integer(match[1]) * (match[2] === "周" ? 7 : 1);
-      if(!Number.isInteger(duration) || duration > 3650) return null;
+    const explicitGroup = groups.find(name=>norm(input).includes(norm(name) + "分组") || norm(input).includes("分组" + norm(name)));
+    if(groupText && explicitGroup && norm(groupText) !== norm(explicitGroup)){
+      throw new InterpretationError("filters","你想查哪个分组？");
     }
-    if(!state && !dates && duration === null && !groupText && !terms.length && !pinned && scope === "active" &&
-       !/全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(input))) return null;
-    const group = groupText ? groups.find(g => norm(g) === norm(groupText)) || groupText : "";
+    let terms = Array.isArray(q.terms) ? q.terms.slice(0, 8).map(term=>get(term, 50)).filter(Boolean) : [];
+    const question = /^(?:(?:还(?:有|剩)|剩余|已过)\s*)?(?:几|多少)(?:个)?(?:天|日|周|星期)(?:到期|过期|截止)?$/;
+    const asksTime = text => question.test(norm(text)) || /^(?:什么时候|啥时候|何时|几时|哪(?:一)?天)$/.test(norm(text));
+    const selected = selection(input);
+    const stateText = get(q.stateText,60), scopeText = get(q.scopeText,60), pinText = get(q.pinText,60);
+    const state = selected.state || (stateText && /^(?:due|up|overdue)$/.test(q.state) ? q.state : "");
+    const scope = selected.scope !== "active" || !scopeText || /未归档|不含归档/.test(input) ? selected.scope :
+      q.scope === "all" || q.scope === "archived" ? q.scope : "active";
+    const unpinned = selected.unpinned || !selected.pinned && !!pinText && q.pin === "unpinned";
+    const pinned = !unpinned && (selected.pinned || !!pinText && q.pin === "pinned");
+    if(q.scope && q.scope !== scope && !(q.scope === "active" && scope !== "active") ||
+       q.pinned === true && !pinned && !unpinned){
+      throw new InterpretationError("filters","请确认是否要包含归档或置顶的日程。");
+    }
+    const window = queryWindow(input,base,[windowText,rangeText,durationText].filter(text=>text && !asksTime(text)).map(norm),state);
+    terms = [...new Set(terms)].filter(term=>{
+      const t = norm(term);
+      const generic = /^(?:我的?|全部|所有|的)?(?:日程|安排|事项|事件|卡片)$/;
+      if(generic.test(t) && !/叫|名称|标题/.test(input)) return false;
+      if(window.text && (window.text.includes(t) || t.startsWith(window.text) && generic.test(t.slice(window.text.length)))) return false;
+      if([stateText,scopeText,pinText].some(text=>text && norm(text) === t)) return false;
+      return !(explicitGroup && t === norm(explicitGroup) && !q.group);
+    });
+    // Named questions can ask for a number without using it as a filter.
+    const detail = namedQuestion(input,terms);
+    const remaining = q.answer === "remaining" || state === "due" && [durationText,rangeText,windowText].some(asksTime);
+    let answer = detail === "latest" ? detail : remaining ? "remaining" : detail;
+    if(answer && !terms.length && !groupText){
+      if(!window.text) throw new InterpretationError("filters","你想查哪条日程？");
+      answer = "";
+    }
+    const finalState = state || (answer === "remaining" ? "due" : "");
+    const group = groupText ? groups.find(g=>norm(g) === norm(groupText)) || groupText : explicitGroup || "";
+    const all = /全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(input));
+    if(!finalState && !window.text && !group && !terms.length && !pinned && !unpinned && scope === "active" && !all){
+      throw new InterpretationError("filters","你想查哪段时间、哪个分组，或哪条日程？");
+    }
     const labels = [];
+    const stateLabels = {due:"倒数到期",up:"正数",overdue:"已过期"};
     if(scope !== "active") labels.push(scope === "archived" ? "归档区" : "含归档");
-    if(state) labels.push(stateLabels[state] + (duration === null ? "" : " " + duration + " 天内"));
-    if(dates) labels.push(dates[0] === dates[1] ? dates[0] : dates.join(" 至 "));
+    if(finalState) labels.push(stateLabels[finalState] + (window.duration === null ? "" : " · " + window.text));
+    if(window.dates) labels.push(window.dates[0] === window.dates[1] ? window.dates[0] : window.dates.join(" 至 "));
     if(group) labels.push("分组 " + group);
     if(terms.length) labels.push(terms.join("、"));
-    if(pinned) labels.push("已置顶");
-    return {scope, state, dates, duration, group, terms, pinned, answer, summary:labels.join(" · ") || "全部未归档日程"};
+    if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
+    const presentationText = get(q.presentationText,70);
+    const presentation = /最忙|(?:安排|日程|事情|事项)最多|最多(?:的)?(?:安排|日程|事情|事项)/.test(input) ? "busy" :
+      /按天|逐日|(?:这|本|下|上)(?:周|个?月)怎么安排/.test(input) ? "agenda" :
+      /有(?:多少|几)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|一共(?:多少|几)/.test(input) ? "count" :
+      presentationText && /^(?:busy|agenda|count)$/.test(q.presentation) ? q.presentation : "list";
+    if((presentation === "busy" || presentation === "agenda") && !window.dates){
+      throw new InterpretationError("window","你想看哪段时间的安排？");
+    }
+    return {scope,state:finalState,dates:window.dates,duration:window.duration,group,terms,pinned,unpinned,answer,presentation,
+      summary:labels.join(" · ") || "全部未归档日程"};
+  }
+  const filterRequest = /^(?:(?:请|帮我|麻烦|给我)+)?(?:筛选|过滤|只看|仅看|只显示|仅显示)/;
+  function localQuery(input, base, groups){
+    if(input.length > 300) return null;
+    const times = timeExpressions(input);
+    if(times.length !== 1 || !/查|看|筛|列|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(input)) return null;
+    const remaining = norm(input).replace(times[0],"")
+      .replace(/未置顶|不置顶|已置顶|置顶|未归档|归档区|已归档|含归档|包括归档/g,"")
+      .replace(/一共有几条|有几条|有多少条|几条|多少条|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
+      .replace(/日程|安排|事项|卡片|事件/g,"");
+    if(!/^(?:帮我|请|想看|给我|查|查看|看看|看|一下|列出|显示|找|筛选|过滤|只|仅|我的|是|的|有|吧|呢|吗|啊|[？?。！!，,])*$/.test(remaining)) return null;
+    const plan = query({query:{}},input,base,groups);
+    return plan ? {intent:filterRequest.test(norm(input)) ? "filter" : "query",plan} : null;
+  }
+  function reconcileDraft(local, drafts){
+    if(drafts.length !== 1) return [local];
+    const candidate = drafts[0];
+    const inferredSubscription = local.mode === "down" && local.fromDays && !local.excl && candidate.excl;
+    const expected = inferredSubscription ? shift(local.date,1) : local.date;
+    return candidate.mode === local.mode && candidate.date === expected &&
+      norm(candidate.title) === norm(local.title) ? drafts : [local];
+  }
+  const operationKinds = Object.freeze(["recall","retargetBirthday","change","reschedule","follow","agenda","busy","subscriptions","group","weekends"]);
+  function commandRoute(data, input, local){
+    if(local) return local.intent;
+    if(data?.operation) return operationKinds.includes(data.operation.kind) ? data.operation.kind : "";
+    const text = norm(input).replace(/^(?:请|帮我|给我|麻烦你?)+/,"");
+    const directChange = /^(?:删除|删掉|移除|修改|更改|重命名|归档|置顶|取消置顶)/.test(text) && !/^归档区/.test(text) ||
+      /^把.+(?:删了|删掉|删除|归档|移回主页|置顶|改(?:到|成|为)|移(?:进|到)|换成)/.test(text);
+    if(directChange) return "";
+    if(data?.intent === "lookup") return "lookup";
+    return intent(data,input);
   }
   function namedQuestion(input, terms){
     if(!terms.length || /(?:哪些|哪几|分别|各自|多久一次|相隔|相差|相比|对比|间隔|下一次|下回|下次)/.test(input)) return "";
@@ -484,7 +661,7 @@
       return requested === "create" ? "create" : "";
     }
     if(/^(?:查|找|看|列出|显示|有没有|有哪些)|(?:有哪些|有什么|有没有)(?:日程|安排|事项)?[？?。]*$/.test(command)){
-      return requested === "query" ? "query" : "";
+      return requested === "query" || requested === "filter" ? "query" : "";
     }
     return requested === "create" || requested === "query" || requested === "filter" ? requested : "";
   }
@@ -566,5 +743,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
 });
