@@ -5827,6 +5827,8 @@ fColors.addEventListener("change", paintPc);
 
 var aiFormOnSave = null;
 function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ 添加日程」进来时，新日程默认放进那个分组 */
+  /* 本次打开是独立的编辑，上一轮下滑产生的点击拦截到此结束。 */
+  if(sdEatIn === mask){ sdEatIn = null; sdEatUntil = 0; }
   aiFormOnSave = null;
   editingId = id || null;
   var ev = null;
