@@ -168,3 +168,34 @@ test("ordinary dates, time, conflict checks and query filters keep their existin
   assert.equal(ai.query(data, command, today, []).duration, 30);
   assert.equal(ai.intent({intent:"query"}, "下周有哪些日程？"), "query");
 });
+
+test("named birthday lookup keeps the owner from the question even when the model drops it", () => {
+  const own = {title:"我的生日"};
+  const mom = {title:"妈妈生日", note:"我的生日应单独登记"};
+  const motherInLaw = {title:"岳母生日"};
+  const other = {title:"姨妈生日"};
+  const all = [mom, motherInLaw, own, other];
+  const broad = (event, terms) => terms.every(term => event.title.includes(term));
+  assert.deepEqual(ai.namedMatches(all, "我的生日还有几天", ["生日"], broad), [own]);
+  assert.deepEqual(ai.namedMatches([mom], "距我的生日还有几天", ["生日"], broad), []);
+  assert.deepEqual(ai.namedMatches(all, "还有几天是我妈妈的生日", ["生日"], broad), [mom]);
+  assert.deepEqual(ai.namedMatches(all, "我岳母的生日是哪天", ["生日"], broad), [motherInLaw]);
+  assert.deepEqual(ai.namedMatches(all, "生日还有几天", ["生日"], broad), all);
+  assert.deepEqual(ai.namedMatches(all, "我的生日和妈妈生日", ["生日"], broad), all);
+  const codex = {title:"我的 Codex"};
+  assert.deepEqual(ai.namedMatches([codex,{title:"Codex 续费"}],"我的 Codex 还有几天到期",["Codex"],broad),[codex]);
+});
+
+test("stream passes decoded reply deltas through before the complete response", async () => {
+  const packet = text => "data: " + JSON.stringify({choices:[{delta:{content:text}}]}) + "\r\n\r\n";
+  const done = 'data: {"choices":[{"finish_reason":"stop","delta":{}}]}\r\n\r\ndata: [DONE]\r\n\r\n';
+  const values = [];
+  const raw = new TextEncoder().encode(": keep-alive\r\n\r\n" + packet("请看") + packet("[[核对结果]]") + done);
+  const net = new ReadableStream({start(controller){
+    for(let i=0;i<raw.length;i+=5) controller.enqueue(raw.slice(i,i+5));
+    controller.close();
+  }});
+  assert.equal(await ai.streamAnswer(net,text=>values.push(text)),"请看[[核对结果]]");
+  assert.deepEqual(values,["请看","请看[[核对结果]]"]);
+  await assert.rejects(ai.streamAnswer(new Response(packet("半句")).body,()=>{}),/中断/);
+});

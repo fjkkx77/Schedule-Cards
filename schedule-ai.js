@@ -430,5 +430,83 @@
     }
     return requested === "create" || requested === "query" || requested === "filter" ? requested : "";
   }
-  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent};
+  const birthdayOwners = [
+    ["self", "我自己|我|本人|自己"],
+    ["mother-in-law", "丈母娘|岳母"],
+    ["mother", "妈妈|母亲|老妈|妈"],
+    ["father-in-law", "老丈人|岳父"],
+    ["father", "爸爸|父亲|老爸|爸"],
+    ["husbands-mother", "婆婆"],
+    ["husbands-father", "公公"],
+    ["maternal-grandmother", "外婆|姥姥"],
+    ["maternal-grandfather", "外公|姥爷"],
+    ["grandmother", "奶奶"],
+    ["grandfather", "爷爷"]
+  ];
+  function birthdayOwner(value){
+    const text = norm(value || "");
+    if(!text.includes("生日")) return "";
+    const roles = birthdayOwners.filter(([role, names]) => {
+      const prefix = role === "self" ? "" : "(?:我的?)?";
+      const suffix = "(?:的)?";
+      return new RegExp("(?:^|[，。？！、；：,?!:；和与]|请问|想知道|帮我查(?:一下)?|帮我看(?:一下)?|告诉我|几天(?:到|是)?|什么时候(?:到|是)?|距离|距|离|到|是|查(?:一下)?|看(?:一下)?)" +
+        prefix + "(?:" + names + ")" + suffix + "生日").test(text);
+    });
+    return roles.length === 1 ? roles[0][0] : "";
+  }
+  function namedMatches(events, input, terms, matches){
+    const owner = birthdayOwner(input);
+    if(owner) return events.filter(ev => birthdayOwner(ev.title) === owner);
+    const list = events.filter(ev => matches(ev, terms));
+    const subject = norm(terms.join("")).replace(/的/g, "");
+    if(!subject || subject === "生日") return list;
+    const exact = list.filter(ev => {
+      const title = norm(ev.title).replace(/的/g, "");
+      return title === subject || title === "我" + subject;
+    });
+    return exact.length ? exact : list;
+  }
+  async function streamAnswer(body, onText){
+    if(!body) throw new Error("没有收到回复。");
+    const reader = body.getReader(), decoder = new TextDecoder();
+    let pending = "", data = [], text = "", stopped = false;
+    try{
+      for(;;){
+        const chunk = await reader.read();
+        if(chunk.done) throw new Error("回复中断了。");
+        pending += decoder.decode(chunk.value, {stream:true});
+        if(pending.length > 65536) throw new Error("回复格式无效。");
+        let end;
+        while((end = pending.indexOf("\n")) >= 0){
+          const line = pending.slice(0, end).replace(/\r$/, "");
+          pending = pending.slice(end + 1);
+          if(line.startsWith("data:")){
+            data.push(line.slice(5).trimStart());
+            if(data.length > 32) throw new Error("回复格式无效。");
+          }else if(!line && data.length){
+            const encoded = data.join("\n");
+            data = [];
+            if(encoded === "[DONE]"){
+              if(!stopped || !text.trim()) throw new Error("没有收到完整回复。");
+              return text;
+            }
+            const packet = JSON.parse(encoded);
+            if(packet.error) throw new Error("DeepSeek 回复中断。");
+            const choice = packet.choices?.[0];
+            if(choice?.finish_reason === "stop") stopped = true;
+            const delta = choice?.delta?.content;
+            if(typeof delta === "string" && delta){
+              text += delta;
+              if(text.length > 4000) throw new Error("回复太长。");
+              onText(text);
+            }
+          }
+        }
+      }
+    }finally{
+      await reader.cancel().catch(()=>{});
+      reader.releaseLock();
+    }
+  }
+  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent, birthdayOwner, namedMatches, streamAnswer};
 });
