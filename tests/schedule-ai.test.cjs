@@ -308,6 +308,45 @@ test("complete duration statements survive incorrect routing across event names 
   assert.deepEqual([draft?.mode,draft?.date],["up","2026-11-28"]);
 });
 
+test("natural group counts keep their local scope despite a misclassified model response", () => {
+  const groups = ["个人","个人工作","数据记录","个人归档","工作 [A]","工作"];
+  const cases = [
+    ["个人记录里有几个日程", {terms:["个人记录"]}, "个人"],
+    ["个人里有几个日程", {scope:"all",scopeText:"个人"}, "个人"],
+    ["请问『工作 [A]』组内一共有几条？", {}, "工作 [A]"],
+    ["个人归档分组里有多少条日程", {scope:"archived",scopeText:"归档"}, "个人归档"]
+  ];
+  for(const [source,query,group] of cases){
+    const local = ai.localQuery(source,today,groups);
+    assert.equal(ai.commandRoute({operation:{kind:"follow"}},source,local),"query",source);
+    for(const plan of [local.plan,ai.query({query},source,today,groups,true)]){
+      assert.deepEqual([plan.group,plan.scope,plan.terms,plan.presentation],[group,"active",[],"count"],source);
+    }
+  }
+  assert.equal(ai.localQuery(cases[0][0],today,["个人记录",...groups]).plan.group,"个人记录");
+  assert.equal(ai.localQuery(cases[1][0],today,["个人记录"]).plan.group,"个人记录");
+  assert.equal(ai.localQuery("个人记录里新建下周的日程",today,groups),null);
+});
+
+test("group queries keep additional constraints and flag unresolvable group names", () => {
+  const groups = ["个人","工作","未来七天","Ａ","a"];
+  const make = (source,query={})=>ai.query({query},source,today,groups,true);
+  const combined = make("只看上周个人组里未置顶的理发日程",{terms:["个人","理发"],scope:"all",scopeText:"个人"});
+  assert.deepEqual([combined.group,combined.scope,combined.terms,combined.dates,combined.unpinned],
+    ["个人","active",["理发"],["2026-11-30","2026-12-06"],true]);
+  assert.equal(ai.localQuery("个人里有几个日程（归档也算）",today,groups).plan.scope,"all");
+  assert.equal(ai.localQuery("个人组里归档的日程有几条",today,groups).plan.scope,"archived");
+  assert.equal(make("归档区里有几个日程").scope,"archived");
+  assert.equal(make("未来七天内有哪些日程").group,"");
+  assert.equal(make("分组「未来七天」里有哪些日程").group,"未来七天");
+  assert.equal(ai.localQuery("不存在分组里有几个日程",today,groups).intent,"clarify");
+  assert.throws(()=>make("不存在里有几个日程",{scope:"all",scopeText:"不存在"}),/没有找到「不存在」分组/);
+  assert.throws(()=>make("个人里和工作里各有几条日程"),/你想查哪个分组/);
+  assert.throws(()=>make("个人里和未知里各有几条日程"),/确认这次要查的一个分组/);
+  assert.throws(()=>make("A 组里有哪些日程"),/你想查哪个分组/);
+  assert.throws(()=>make("有几条理发日程",{terms:["理发"],scope:"all",scopeText:"理发"}),/确认是否要包含归档/);
+});
+
 test("semantic filter evidence is accepted only when it was present in the user input", () => {
   const source = "眼看就作废的服务有哪些";
   const plan = ai.query({query:{state:"due",stateText:"眼看就作废",terms:["服务"]}},source,today,[]);

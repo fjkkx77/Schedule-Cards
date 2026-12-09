@@ -2346,7 +2346,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=8"></script>
+<script src="schedule-ai.js?v=9"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -10324,6 +10324,9 @@ function aiBirthdayQuestion(source){
   return ScheduleAI.birthdayOwner(source) && /几天|哪[天日]|何时|什么时候|星期几|周几|多久|几月几/.test(source) &&
     !/新建|新增|添加|创建|提前|分别|相差|相比|差(?:了)?几天|哪个先|谁先/.test(source);
 }
+function aiQueryGroups(){
+  return [...new Set(allGroups().concat(liveEvents().map(ev=>(ev.group || "").trim()).filter(Boolean)))];
+}
 const aiClarifyMessages = {
   intent:"你想查看已有日程、新建日程，还是修改一张卡片？",
   evidence:"请确认要操作的日程名称或查询条件。",
@@ -10334,6 +10337,10 @@ const aiClarifyMessages = {
 };
 function aiResolve(data,source,base,local){
   const route = ScheduleAI.commandRoute(data,source,local);
+  if(local?.message){
+    aiPublish(local.message,"clarify");
+    return;
+  }
   if(!local && aiBirthdayQuestion(source) && (!data.operation || route === "recall")){
     const scope = /归档/.test(source) ? data.query?.scope : "active";
     const events = liveEvents().filter(ev=>scope === "all" || isArchived(ev) === (scope === "archived"));
@@ -10364,7 +10371,7 @@ function aiResolve(data,source,base,local){
     throw new ScheduleAI.InterpretationError(reason);
   }
   const queryData = legacy ? {query:{windowText:data.operation.rangeText}} : data;
-  const plan = local?.plan || ScheduleAI.query(queryData,source,base,allGroups(),true);
+  const plan = local?.plan || ScheduleAI.query(queryData,source,base,aiQueryGroups(),true);
   if(legacy && !plan.dates) throw new ScheduleAI.InterpretationError("window");
   if(legacy) plan.presentation = route;
   plan.input = source;
@@ -10417,7 +10424,7 @@ aiRun.addEventListener("click",async function(){
   const base = ymd(today()), connected = aiKey && location.protocol !== "file:";
   const groups = allGroups();
   const statement = ScheduleAI.localStatement(source,base,groups,liveEvents());
-  const local = ScheduleAI.localQuery(source,base,groups) || (statement ? {intent:"create",draft:statement} : null);
+  const local = ScheduleAI.localQuery(source,base,aiQueryGroups()) || (statement ? {intent:"create",draft:statement} : null);
   const birthday = !connected && aiBirthdayQuestion(source);
   const bare = !connected && assistantBare(source);
   if(!connected && !local && !birthday && !bare){ aiBegin(""); return; }
@@ -10701,9 +10708,9 @@ function aiMatches(ev, t, plan){
   var archived = isArchived(ev);
   if((plan.scope === "active" && archived) || (plan.scope === "archived" && !archived)) return false;
   if(plan.pinned && !isPinned(ev) || plan.unpinned && isPinned(ev)) return false;
-  if(plan.group && ScheduleAI.norm((ev.group || "").trim()) !== ScheduleAI.norm(plan.group)) return false;
+  if(plan.group && (ev.group || "").trim() !== plan.group) return false;
 
-  if(!assistantMatch(ev,plan.terms)) return false;
+  if(!assistantMatch(plan.group ? {title:ev.title,note:ev.note} : ev,plan.terms)) return false;
   var base = archived ? arDay(ev) : t;
   var r = resolve(ev, base);
   if(plan.dates && (!r || ymd(r.date) < plan.dates[0] || ymd(r.date) > plan.dates[1])) return false;

@@ -31,6 +31,7 @@ prompts.command = [
   '输入「30天内有哪些订阅要到期？」 → {"intent":"query","query":{"state":"due","stateText":"到期","windowText":"30天内","terms":["订阅"]}}。',
   '输入「7天之内的日程」 → {"intent":"query","query":{"windowText":"7天之内"}}。',
   '输入「只看上周工作分组里未置顶的」 → {"intent":"filter","query":{"windowText":"上周","group":"工作","pin":"unpinned","pinText":"未置顶"}}。',
+  '「X 里」「X 记录里」「X 分组中」询问日程时，容器是分组，group 填原文中的分组指代，由浏览器核对实际分组。只有另有标题或备注条件时才填 terms。没有明确提到归档，按当前日程查询。输入「个人记录里有几个日程」 → {"intent":"query","query":{"group":"个人记录","presentation":"count","presentationText":"有几个日程"}}。',
   '输入「我理发77天了」 → {"intent":"create","events":[{"source":"我理发77天了","title":"理发","dateText":"77天了","offset":{"durationText":"77天","direction":"before","basis":"elapsed"}}]}。'
 ].join("\n");
 

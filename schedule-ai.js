@@ -445,16 +445,74 @@
       this.code = code;
     }
   }
+  const excludeArchive = /未归档|不含(?:已)?归档|不包括(?:已)?归档/;
+  const includeArchive = /(?:含|包括|连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|所有范围/;
+  const onlyArchive = /归档区|已归档|归档的/;
   function sourceScope(input){
-    if(/未归档|不含归档|不包括归档/.test(input)) return "active";
-    if(/含(?:已)?归档|包括归档|连归档|也查归档|所有范围/.test(input)) return "all";
-    return /归档区|已归档|归档的/.test(input) ? "archived" : "active";
+    if(excludeArchive.test(input)) return "active";
+    if(includeArchive.test(input)) return "all";
+    return onlyArchive.test(input) ? "archived" : "active";
   }
   function selection(input){
     const state = /已过期|已经过期|逾期|已到期/.test(input) ? "overdue" :
       /正数|已累计|累计/.test(input) ? "up" : /倒数|到期|截止/.test(input) ? "due" : "";
     const unpinned = /未置顶|不置顶|没(?:有)?置顶/.test(input);
     return {scope:sourceScope(input),state,unpinned,pinned:!unpinned && /置顶/.test(input)};
+  }
+  const filterRequest = /^(?:(?:请|帮我|麻烦|给我)+)?(?:筛选|过滤|只看|仅看|只显示|仅显示)/;
+  const countQuestion = /(?:有|共|总共|一共|是)(?:多少|几)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|一共(?:多少|几)/;
+  const groupPlace = "(?:里面|里边|之中|当中|里|中|内|下)";
+  const groupTail = "(?:(?:这(?:个)?)?分组(?:" + groupPlace + ")?|(?:这(?:个)?)?组" + groupPlace + "|" + groupPlace + ")";
+  const groupLead = /^(?:(?:请问|请|帮我|麻烦|给我|我想(?:知道|看)?|看看|查看|查一下|查|找|看|列出|显示|筛选|过滤|只|仅|统计|数一下|数|在|从|的|含归档|包括归档|归档区|已归档|未归档|未置顶|已置顶|置顶|[：:,，、和与及]))*$/;
+  const groupQuotes = "[「『“\"《]?(NAME)[」』”\"》]?";
+  const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+
+  function queryGroup(input, groups){
+    const text = norm(input), names = new Map(), aliases = new Map();
+    // Full names take precedence over the colloquial use of 记录 as a suffix.
+    for(const group of groups){
+      const name = norm(group);
+      if(!name) continue;
+      const alias = name.endsWith("记录") ? name.slice(0,-2) : name + "记录";
+      if(!text.includes(name) && !text.includes(alias)) continue;
+      names.set(name,[...(names.get(name) || []),group]);
+      if(alias.length >= 2 && text.includes(alias)) aliases.set(alias,[...(aliases.get(alias) || []),group]);
+    }
+    const options = new Map([...aliases,...names]);
+    const namePattern = [...options.keys()].sort((a,b)=>b.length-a.length).map(escapePattern).join("|");
+    const references = [];
+    if(namePattern){
+      const name = groupQuotes.replace("NAME",()=>namePattern);
+      const pattern = new RegExp("分组[:：]?" + name + "(?:" + groupPlace + "|(?=$|[的有共，,。？?]))|" +
+        name + "(?:" + groupTail + "|(?=的(?:日程|安排|事项|卡片|事件)))","g");
+      const calendar = timeExpressions(text);
+      for(const match of text.matchAll(pattern)){
+        const prefix = text.slice(0,match.index).split(/[，,。；;：:、和与及]/).at(-1);
+        const lead = timeExpressions(prefix).reduce((part,date)=>part.replace(date,""),prefix);
+        if(groupLead.test(lead) && !calendar.some(date=>date === match[0] ||
+           !/[「『“"《]|分组|组内/.test(match[0]) && date.startsWith(match[0]))){
+          references.push({start:match.index,end:match.index + match[0].length,name:match[1] || match[2]});
+        }
+      }
+    }
+    if(references.length){
+      const matches = [...new Set(references.flatMap(ref=>options.get(ref.name)))];
+      const rest = references.reduceRight((result,{start,end})=>result.slice(0,start) + result.slice(end),text);
+      const another = new RegExp("^[和与及、][^，,？?]+?" + groupTail + "(?=各|分别|一共|共有|有)").test(rest);
+      const message = matches.length > 1 ? "你想查哪个分组？「" + matches.join("」、「") + "」。" :
+        another ? "请确认这次要查的一个分组。" : "";
+      return {group:matches.length === 1 ? matches[0] : "", rest, message};
+    }
+
+    // A named container in a standalone group question must not turn into a search across the whole site.
+    const plain = {group:"",rest:text,message:""};
+    const unknown = new RegExp("^(.+?)" + groupTail + "(?=的?(?:有|共|一共|总共|日程|安排|事项|卡片|事件))").exec(text);
+    if(!unknown || timeExpressions(text).some(date=>date.startsWith(unknown[1]))) return plain;
+    const name = unknown[1].replace(/^(?:(?:请问|帮我|麻烦|给我|我想知道|查一下|查看|查|看一下|看|统计|从|在))+/g,"")
+      .replace(/^[「『“"《]|[」』”"》]$/g,"");
+    if(!name || /^(?:归档区|已归档|未归档|标题|名称|备注|日历|日程|所有|全部|历来|这里|这|这个|此|网站|本网站|app)$/.test(name) ||
+       timeExpressions(name).length) return plain;
+    return {group:"",rest:text.slice(unknown[0].length),message:"没有找到「" + name + "」分组。请确认分组名。"};
   }
   function queryWindow(input, base, fields, state){
     const expressions = timeExpressions(input);
@@ -489,56 +547,59 @@
       catch(error){ if(error instanceof InterpretationError && error.code !== "evidence") return null; throw error; }
     }
     const q = data?.query;
-    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(input)){
+    const groupRef = queryGroup(input,groups);
+    if(groupRef.message) throw new InterpretationError("filters",groupRef.message);
+    const conditions = groupRef.rest;
+    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(conditions)){
       throw new InterpretationError("filters","请先说清这次要查的一组条件，我可以按日期、分组或卡片状态查找。");
     }
-    const get = (v, max) => {
+    const get = (v, max, source = input) => {
       if(v === undefined || v === null || v === "") return "";
       const text = clean(v, max);
       if(!text || !quoted(input, text)) throw new InterpretationError("evidence","请确认日程名称或查询条件。");
-      return text;
+      return quoted(source,text) ? text : "";
     };
-    const windowText = get(q.windowText ?? q.window?.text, 100);
-    const durationText = get(q.durationText, 75);
-    const rangeText = dateEvidence(input, get(q.rangeText, 100));
-    const groupText = get(q.group, 50);
-    const explicitGroup = groups.find(name=>norm(input).includes(norm(name) + "分组") || norm(input).includes("分组" + norm(name)));
-    if(groupText && explicitGroup && norm(groupText) !== norm(explicitGroup)){
-      throw new InterpretationError("filters","你想查哪个分组？");
-    }
-    let terms = Array.isArray(q.terms) ? q.terms.slice(0, 8).map(term=>get(term, 50)).filter(Boolean) : [];
+    const windowText = get(q.windowText ?? q.window?.text, 100,conditions);
+    const durationText = get(q.durationText, 75,conditions);
+    const rangeText = dateEvidence(conditions, get(q.rangeText, 100,conditions));
+    const groupText = groupRef.group ? "" : get(q.group, 50);
+    const matchingGroups = groupText ? groups.filter(group=>norm(group) === norm(groupText)) : [];
+    if(groupText && matchingGroups.length !== 1) throw new InterpretationError("filters",matchingGroups.length ?
+      "有多个相似的分组，请确认分组名。" : "没有找到「" + groupText + "」分组。请确认分组名。");
+    const group = groupRef.group || matchingGroups[0] || "";
+    let terms = Array.isArray(q.terms) ? q.terms.slice(0, 8).map(term=>get(term, 50,conditions)).filter(Boolean) : [];
     const question = /^(?:(?:还(?:有|剩)|剩余|已过)\s*)?(?:几|多少)(?:个)?(?:天|日|周|星期)(?:到期|过期|截止)?$/;
     const asksTime = text => question.test(norm(text)) || /^(?:什么时候|啥时候|何时|几时|哪(?:一)?天)$/.test(norm(text));
-    const selected = selection(input);
-    const stateText = get(q.stateText,60), scopeText = get(q.scopeText,60), pinText = get(q.pinText,60);
+    const selected = selection(conditions);
+    const stateText = get(q.stateText,60,conditions), pinText = get(q.pinText,60,conditions);
+    const scopeText = group ? clean(q.scopeText,60) : get(q.scopeText,60);
+    const scopeWord = quoted(conditions,scopeText) && (excludeArchive.test(scopeText) || sourceScope(scopeText) !== "active") ? scopeText : "";
     const state = selected.state || (stateText && /^(?:due|up|overdue)$/.test(q.state) ? q.state : "");
-    const scope = selected.scope !== "active" || !scopeText || /未归档|不含归档/.test(input) ? selected.scope :
-      q.scope === "all" || q.scope === "archived" ? q.scope : "active";
+    const scope = selected.scope;
     const unpinned = selected.unpinned || !selected.pinned && !!pinText && q.pin === "unpinned";
     const pinned = !unpinned && (selected.pinned || !!pinText && q.pin === "pinned");
-    if(q.scope && q.scope !== scope && !(q.scope === "active" && scope !== "active") ||
+    if(!group && q.scope && q.scope !== scope && !(q.scope === "active" && scope !== "active") ||
        q.pinned === true && !pinned && !unpinned){
       throw new InterpretationError("filters","请确认是否要包含归档或置顶的日程。");
     }
-    const window = queryWindow(input,base,[windowText,rangeText,durationText].filter(text=>text && !asksTime(text)).map(norm),state);
+    const window = queryWindow(conditions,base,[windowText,rangeText,durationText].filter(text=>text && !asksTime(text)).map(norm),state);
     terms = [...new Set(terms)].filter(term=>{
       const t = norm(term);
       const generic = /^(?:我的?|全部|所有|的)?(?:日程|安排|事项|事件|卡片)$/;
       if(generic.test(t) && !/叫|名称|标题/.test(input)) return false;
       if(window.text && (window.text.includes(t) || t.startsWith(window.text) && generic.test(t.slice(window.text.length)))) return false;
-      if([stateText,scopeText,pinText].some(text=>text && norm(text) === t)) return false;
-      return !(explicitGroup && t === norm(explicitGroup) && !q.group);
+      if([stateText,scopeWord,pinText].some(text=>text && norm(text) === t)) return false;
+      return !groupText || t !== norm(groupText);
     });
     // Named questions can ask for a number without using it as a filter.
-    const detail = namedQuestion(input,terms);
+    const detail = namedQuestion(conditions,terms);
     const remaining = q.answer === "remaining" || state === "due" && [durationText,rangeText,windowText].some(asksTime);
     let answer = detail === "latest" ? detail : remaining ? "remaining" : detail;
-    if(answer && !terms.length && !groupText){
+    if(answer && !terms.length){
       if(!window.text) throw new InterpretationError("filters","你想查哪条日程？");
       answer = "";
     }
     const finalState = state || (answer === "remaining" ? "due" : "");
-    const group = groupText ? groups.find(g=>norm(g) === norm(groupText)) || groupText : explicitGroup || "";
     const all = /全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(input));
     if(!finalState && !window.text && !group && !terms.length && !pinned && !unpinned && scope === "active" && !all){
       throw new InterpretationError("filters","你想查哪段时间、哪个分组，或哪条日程？");
@@ -551,10 +612,10 @@
     if(group) labels.push("分组 " + group);
     if(terms.length) labels.push(terms.join("、"));
     if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
-    const presentationText = get(q.presentationText,70);
-    const presentation = /最忙|(?:安排|日程|事情|事项)最多|最多(?:的)?(?:安排|日程|事情|事项)/.test(input) ? "busy" :
-      /按天|逐日|(?:这|本|下|上)(?:周|个?月)怎么安排/.test(input) ? "agenda" :
-      /有(?:多少|几)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|一共(?:多少|几)/.test(input) ? "count" :
+    const presentationText = get(q.presentationText,70,conditions);
+    const presentation = /最忙|(?:安排|日程|事情|事项)最多|最多(?:的)?(?:安排|日程|事情|事项)/.test(conditions) ? "busy" :
+      /按天|逐日|(?:这|本|下|上)(?:周|个?月)怎么安排/.test(conditions) ? "agenda" :
+      countQuestion.test(conditions) ? "count" :
       presentationText && /^(?:busy|agenda|count)$/.test(q.presentation) ? q.presentation : "list";
     if((presentation === "busy" || presentation === "agenda") && !window.dates){
       throw new InterpretationError("window","你想看哪段时间的安排？");
@@ -562,16 +623,19 @@
     return {scope,state:finalState,dates:window.dates,duration:window.duration,group,terms,pinned,unpinned,answer,presentation,
       summary:labels.join(" · ") || "全部未归档日程"};
   }
-  const filterRequest = /^(?:(?:请|帮我|麻烦|给我)+)?(?:筛选|过滤|只看|仅看|只显示|仅显示)/;
   function localQuery(input, base, groups){
     if(input.length > 300) return null;
-    const times = timeExpressions(input);
-    if(times.length !== 1 || !/查|看|筛|列|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(input)) return null;
-    const remaining = norm(input).replace(times[0],"")
-      .replace(/未置顶|不置顶|已置顶|置顶|未归档|归档区|已归档|含归档|包括归档/g,"")
-      .replace(/一共有几条|有几条|有多少条|几条|多少条|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
+    const ref = queryGroup(input,groups), times = timeExpressions(ref.rest);
+    const hasGroup = !!(ref.group || ref.message);
+    if((times.length !== 1 && (!hasGroup || times.length > 1)) ||
+       !countQuestion.test(ref.rest) && !/查|看|筛|列|统计|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(ref.rest)) return null;
+    const remainder = (times.length ? ref.rest.replace(times[0],"") : ref.rest)
+      .replace(/不(?:含|包括)(?:已)?归档|(?:连同?|含|包括|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|未归档|归档区|已归档|归档的|未置顶|不置顶|已置顶|置顶/g,"")
+      .replace(/已经过期|已过期|逾期|已到期|倒数|到期|截止|正数|已累计|累计/g,"")
+      .replace(/(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
       .replace(/日程|安排|事项|卡片|事件/g,"");
-    if(!/^(?:帮我|请|想看|给我|查|查看|看看|看|一下|列出|显示|找|筛选|过滤|只|仅|我的|是|的|有|吧|呢|吗|啊|[？?。！!，,])*$/.test(remaining)) return null;
+    if(!/^(?:帮我|请问|请|想看|我想知道|给我|查|查看|看看|看|一下|列出|显示|找|统计|数|筛选|过滤|只|仅|在|从|我的|是|的|有|全部|所有|共|吧|呢|吗|啊|[？?。！!，,()])*$/.test(remainder)) return null;
+    if(ref.message) return {intent:"clarify",message:ref.message};
     const plan = query({query:{}},input,base,groups);
     return plan ? {intent:filterRequest.test(norm(input)) ? "filter" : "query",plan} : null;
   }
