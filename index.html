@@ -9688,6 +9688,7 @@ var AI_KEY_STORAGE = "schedule-cards-deepseek-device-v1", aiKey = "";
 try{ aiKey = localStorage.getItem(AI_KEY_STORAGE) || ""; }catch(e){}
 /* 对话留在当前页面。仅发送用户输入、结果类型及数量，真正的日程数据在浏览器内使用。 */
 let assistantState = {}, aiTurn = null, aiHistory = [];
+let aiFilterReturn = null;
 function aiAtBottom(){
   return srList.scrollHeight - srList.clientHeight - srList.scrollTop < 72;
 }
@@ -9696,7 +9697,7 @@ function aiFollowScroll(follow){
 }
 function aiStartTurn(source){
   const old = aiTurn;
-  if(old) old.widgets.querySelectorAll("button:not(.ai-view-card), input, textarea, select").forEach(el=>{ el.disabled = true; });
+  if(old) old.widgets.querySelectorAll("button:not(.ai-history-view), input, textarea, select").forEach(el=>{ el.disabled = true; });
   const turn = aiEl("article","ai-turn"), user = aiEl("div","ai-message-user");
   user.setAttribute("aria-label","你");
   user.append(aiEl("p","",source));
@@ -9769,7 +9770,7 @@ function assistantShowCards(parent, events, words, onPick, showTime, heading = "
         if(!current) { aiTurn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
         try{ onPick(current); }catch(error){ aiTurn.status.textContent = error.message; }
       } : null, showTime);
-    if(!onPick) row.classList.add("ai-view-card");
+    if(!onPick) row.classList.add("ai-history-view");
     return row;
   }), parent);
 }
@@ -10097,8 +10098,16 @@ function aiOpen(){
   aiFab.setAttribute("aria-expanded","true");
   aiKeyUI(false);
   aiFitInput();
-  aiFollowScroll(true);
-  if(!aiTurn && !matchMedia("(pointer:coarse)").matches) aiText.focus({preventScroll:true});
+  const origin = aiFilterReturn;
+  aiFilterReturn = null;
+  if(origin?.button.isConnected){
+    srList.scrollTop = origin.scrollTop;
+    origin.button.scrollIntoView({block:"nearest"});
+    origin.button.focus({preventScroll:true});
+  }else{
+    aiFollowScroll(true);
+    if(!aiTurn && !matchMedia("(pointer:coarse)").matches) aiText.focus({preventScroll:true});
+  }
 }
 aiNewChat.addEventListener("click",function(){
   if(aiPending) aiPending.abort();
@@ -10255,12 +10264,16 @@ aiKeyInput.addEventListener("keydown",function(e){
     document.getElementById("aiSaveKey").click();
   }
 });
-function aiApplyFilter(plan){
-  srClose();
-  enterFv();
-  fvAiPlan = plan;
-  render();
-  window.scrollTo(0, 0);
+function aiFilterAction(box,plan){
+  const button = aiButton("在筛选页查看","btn ai-history-view",()=>{
+    aiFilterReturn = {button,scrollTop:srList.scrollTop};
+    srClose();
+    enterFv();
+    fvAiPlan = plan;
+    render();
+    window.scrollTo(0, 0);
+  });
+  box.append(button);
 }
 function aiShowDrafts(drafts){
   aiTurn.widgets.replaceChildren();
@@ -10289,7 +10302,7 @@ function aiPresentDays(cards,plan){
     const ordered = events.slice().sort((a,b)=>(a.time || "").localeCompare(b.time || ""));
     assistantShowCards(box,ordered,plan.terms.map(term=>term.toLowerCase()),null,true,date);
   }
-  assistantAction(box,"在筛选页查看",()=>aiApplyFilter(plan));
+  aiFilterAction(box,plan);
 }
 function aiQueryCards(plan, filter){
   const t = today();
@@ -10304,8 +10317,8 @@ function aiQueryCards(plan, filter){
   const box = assistantBlock(counting ? "符合条件的日程共有 " + cards.length + " 条（" + plan.summary + "）" :
     cards.length ? "找到 " + cards.length + " 条符合条件的日程（" + plan.summary + "）" :
     "没有找到符合条件的日程（" + plan.summary + "）",filter ? "filter" : "cards",cards.length);
-  if(cards.length && !counting) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
-  if(cards.length || filter) assistantAction(box,"在筛选页查看",()=>aiApplyFilter(plan));
+  if(cards.length) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
+  if(cards.length || filter) aiFilterAction(box,plan);
 }
 function aiBirthdayQuestion(source){
   return ScheduleAI.birthdayOwner(source) && /几天|哪[天日]|何时|什么时候|星期几|周几|多久|几月几/.test(source) &&
