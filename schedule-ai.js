@@ -507,12 +507,18 @@
     // A named container in a standalone group question must not turn into a search across the whole site.
     const plain = {group:"",rest:text,message:""};
     const unknown = new RegExp("^(.+?)" + groupTail + "(?=的?(?:有|共|一共|总共|日程|安排|事项|卡片|事件))").exec(text);
-    if(!unknown || timeExpressions(text).some(date=>date.startsWith(unknown[1]))) return plain;
+    if(!unknown) return plain;
+    const end = unknown[0].length;
+    // A time limit can end with 内 too, including after a lead such as 请问 or 归档区里.
+    if(timeExpressions(text).some(date=>{
+      const start = text.lastIndexOf(date,end - 1);
+      return start !== -1 && end <= start + date.length;
+    })) return plain;
     const name = unknown[1].replace(/^(?:(?:请问|帮我|麻烦|给我|我想知道|查一下|查看|查|看一下|看|统计|从|在))+/g,"")
       .replace(/^[「『“"《]|[」』”"》]$/g,"");
     if(!name || /^(?:归档区|已归档|未归档|标题|名称|备注|日历|日程|所有|全部|历来|这里|这|这个|此|网站|本网站|app)$/.test(name) ||
        timeExpressions(name).length) return plain;
-    return {group:"",rest:text.slice(unknown[0].length),message:"没有找到「" + name + "」分组。请确认分组名。"};
+    return {group:"",rest:text.slice(end),message:"没有找到「" + name + "」分组。请确认分组名。"};
   }
   function queryWindow(input, base, fields, state){
     const expressions = timeExpressions(input);
@@ -627,10 +633,12 @@
     if(input.length > 300) return null;
     const ref = queryGroup(input,groups), times = timeExpressions(ref.rest);
     const hasGroup = !!(ref.group || ref.message);
+    const conciseRange = times.length === 1 && relativeWindow.test(times[0]);
     if((times.length !== 1 && (!hasGroup || times.length > 1)) ||
-       !countQuestion.test(ref.rest) && !/查|看|筛|列|统计|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(ref.rest)) return null;
+       !conciseRange && !countQuestion.test(ref.rest) &&
+       !/查|看|筛|列|统计|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(ref.rest)) return null;
     const remainder = (times.length ? ref.rest.replace(times[0],"") : ref.rest)
-      .replace(/不(?:含|包括)(?:已)?归档|(?:连同?|含|包括|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|未归档|归档区|已归档|归档的|未置顶|不置顶|已置顶|置顶/g,"")
+      .replace(/不(?:含|包括)(?:已)?归档|(?:连同?|含|包括|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|未归档|归档区(?:里面|里边|里|中|内)?|已归档|归档的|未置顶|不置顶|已置顶|置顶/g,"")
       .replace(/已经过期|已过期|逾期|已到期|倒数|到期|截止|正数|已累计|累计/g,"")
       .replace(/(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
       .replace(/日程|安排|事项|卡片|事件/g,"");

@@ -284,6 +284,23 @@ test("routing keeps an independent calendar question out of previous-card contex
   assert.equal(ai.commandRoute({intent:"lookup"},"烫发"),"lookup");
 });
 
+test("a complete relative window is a query even when the user omits the word 日程", () => {
+  const full = ai.localQuery("三天以内的日程",today,[]);
+  for(const text of ["三天以内","3 天之内","未来三天","接下来三天？","请问三天以内的日程","看3天内的日程"]){
+    const local = ai.localQuery(text,today,[]);
+    assert.deepEqual(local?.plan.dates,full.plan.dates,text);
+    assert.equal(local?.plan.scope,full.plan.scope,text);
+    assert.equal(ai.commandRoute({intent:"clarify",reason:"window"},text,local),"query",text);
+  }
+  assert.deepEqual(ai.localQuery("过去三天",today,[]).plan.dates,["2026-12-04","2026-12-07"]);
+  assert.equal(ai.localQuery("三天以内（含归档）",today,[]).plan.scope,"all");
+  const archived = ai.localQuery("归档区里三天以内的日程",today,["个人"]);
+  assert.deepEqual([archived.plan.scope,archived.plan.group,archived.plan.dates],["archived","",full.plan.dates]);
+  for(const text of ["三天","明天","提前三天","三天以内交作业","三天以内的考试","三天以内或者七天以内","三天以内的理发日程"]){
+    assert.equal(ai.localQuery(text,today,[]),null,text);
+  }
+});
+
 test("complete duration statements survive incorrect routing across event names and amounts", () => {
   for(const [name,days] of [["视频会员",185],["储存空间订阅",302],["健身房会员",2],["保险",41]]){
     const source = "我的" + name + "还有" + days + "天到期";

@@ -2346,7 +2346,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=9"></script>
+<script src="schedule-ai.js?v=10"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9761,14 +9761,19 @@ function assistantBlock(summary, outcome = "action", count){
 function assistantAction(box, label, action) {
   box.append(aiButton(label,"btn",action));
 }
-function assistantShowCards(parent, events, words, onPick, showTime, heading = "") {
+function assistantShowCards(parent, events, words, onPick, showTime, {heading = "", remember = false} = {}) {
   const base = today();
+  const turn = aiTurn;
+  const activate = onPick || (remember ? ev=>{
+    assistantState = {id:ev.id,anchor:ev.date};
+    srJumpEv(ev.id,isArchived(ev));
+  } : null);
   srSection(heading, events.map(ev => {
     const row = srEventRow(ev, isArchived(ev), base, words, false,
-      onPick ? () => {
+      activate ? () => {
         const current = liveEvents().find(item=>item.id === ev.id);
-        if(!current) { aiTurn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
-        try{ onPick(current); }catch(error){ aiTurn.status.textContent = error.message; }
+        if(!current) { turn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
+        try{ activate(current); }catch(error){ turn.status.textContent = error.message; }
       } : null, showTime);
     if(!onPick) row.classList.add("ai-history-view");
     return row;
@@ -10050,9 +10055,9 @@ function assistantLookup(source){
   const list = ScheduleAI.namedMatches(liveEvents(),source,[source],assistantMatch);
   if(list.length === 1){ assistantAnswer(list[0],source); return; }
   const box = assistantBlock(list.length ? "找到 " + list.length + " 张相关卡片。" : "没有找到「"+source+"」。可以告诉我日期，我帮你准备一张新卡。",
-    list.length ? "choice" : "missing",list.length);
+    list.length ? "cards" : "missing",list.length);
   assistantState = list.length ? {} : {missing:source};
-  if(list.length) assistantShowCards(box,list,[source.toLowerCase()],ev=>assistantAnswer(ev,source));
+  if(list.length) assistantShowCards(box,list,[source.toLowerCase()],null,false,{remember:true});
   else assistantCreateAction(box,source,()=>{
     const draft=assistantDraft(source,"",source);
     assistantState={draft};
@@ -10300,7 +10305,7 @@ function aiPresentDays(cards,plan){
   const rows = kind === "busy" ? busiest : days;
   for(const [date,events] of rows){
     const ordered = events.slice().sort((a,b)=>(a.time || "").localeCompare(b.time || ""));
-    assistantShowCards(box,ordered,plan.terms.map(term=>term.toLowerCase()),null,true,date);
+    assistantShowCards(box,ordered,plan.terms.map(term=>term.toLowerCase()),null,true,{heading:date});
   }
   aiFilterAction(box,plan);
 }
