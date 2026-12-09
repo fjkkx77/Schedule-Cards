@@ -153,6 +153,34 @@ test("a question about a named countdown looks up the event instead of using the
   assert.equal(ai.query({query:{answer:"remaining",terms:["Codex"],unsupported:true}}, input, today, []), null);
 });
 
+test("named date questions distinguish latest records and aggregate searches", () => {
+  const lookup = {query:{terms:["烫发"]}};
+  assert.equal(ai.query(lookup,"我上回烫发是什么时候",today,[]).answer,"latest");
+  assert.equal(ai.query(lookup,"烫发是星期几",today,[]).answer,"date");
+  assert.equal(ai.query(lookup,"有哪些烫发日程",today,[]).answer,"");
+  assert.equal(ai.query(lookup,"几次烫发相隔多久",today,[]).answer,"");
+  assert.throws(()=>ai.query(lookup,"上次染发是哪一天",today,[]));
+});
+
+test("card changes require a grounded action, target and replacement", () => {
+  const source = "把我的优酷会员卡片删掉";
+  const deletion = {action:"delete",targetText:"我的优酷会员卡片",terms:["优酷"]};
+  assert.deepEqual(ai.change(deletion,source).names,["优酷会员"]);
+  assert.equal(ai.change({...deletion,terms:["爱奇艺"]},source),null);
+  assert.equal(ai.change(deletion,"别" + source),null);
+  assert.equal(ai.change(deletion,"怎么" + source),null);
+  assert.equal(ai.change(deletion,source + "，再把它归档"),null);
+  assert.equal(ai.change(deletion,source.replace("卡片","这些卡片")),null);
+  assert.equal(ai.change({action:"delete",terms:["会员"]},"删掉会员"),null);
+  assert.equal(ai.change({action:"date",value:"下周五"},"改到下周五").reference,true);
+  assert.equal(ai.change({action:"delete"},"把刚才那张删掉").reference,true);
+  assert.equal(ai.change({action:"delete"},"蓝牙耳机到这了，删掉"),null);
+  assert.equal(ai.change({action:"note",terms:["网盘"],value:"不要自动续费"},"把网盘备注改成不要自动续费").value,"不要自动续费");
+  assert.equal(ai.change({action:"note",terms:["网盘"]},"把网盘的备注删掉").value,"");
+  assert.equal(ai.change({action:"color",terms:["网盘"],value:"紫色"},"把网盘换成紫色").value,"紫色");
+  assert.equal(ai.change({action:"pin",terms:["网盘"]},"把网盘取消置顶"),null);
+});
+
 test("ordinary dates, time, conflict checks and query filters keep their existing behavior", () => {
   const source = "12月20日下午3点交报告";
   const [draft] = ai.drafts({events:[{source, title:"交报告", dateText:"12月20日", timeText:"3点"}]}, source, today, []);

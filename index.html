@@ -1062,15 +1062,15 @@ body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head{p
 }
 .countdown .cd-base{font-size:12px;font-weight:600;color:var(--text-3)}
 /* 备注：和上面的输入框同一套外观；字号 16px 不能小——iOS 上小于 16px 的输入框一聚焦整页会放大 */
-#fNote{
+.schedule-note{
   display:block;width:100%;min-height:84px;max-height:40vh;
   border:1px solid var(--line);border-radius:12px;background:var(--surface-2);
   padding:11px 12px;font-size:16px;line-height:1.5;
   resize:none;overflow-y:auto;overscroll-behavior:contain;
   white-space:pre-wrap;overflow-wrap:anywhere;
 }
-#fNote:focus{outline:2px solid #2f86f6;outline-offset:1px;border-color:transparent}
-#fNote::placeholder{color:var(--text-3)}
+.schedule-note:focus{outline:2px solid #2f86f6;outline-offset:1px;border-color:transparent}
+.schedule-note::placeholder{color:var(--text-3)}
 /* 创建时间：只读信息，外观同上面的倒计时框（灰底细边），字色压一档，看得出不能点 */
 .meta-box{
   padding:10px 12px;border-radius:12px;
@@ -1683,11 +1683,21 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 #aiHeading{flex:1;margin:0;color:var(--text);font-size:19px;font-weight:800}
 .ai-draft{display:grid;gap:9px;min-width:0;margin:8px 0 0;padding:12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
 .ai-panel[hidden],.ai-panel [hidden],#fvStandard[hidden],#fvAiActive[hidden],#aiHeading[hidden],#aiFab[hidden]{display:none!important}
-.ai-panel label,.ai-draft-fields label,.ai-date-label{font-size:13px;color:var(--text-2);font-weight:700}
-.ai-panel textarea,.ai-panel input:not([type=file]),.ai-draft select,.ai-draft input:not([type=checkbox]){display:block;width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--text);font:inherit;font-size:16px}
+.ai-panel label,.ai-draft-fields label:not(.colors label),.ai-draft-label{font-size:13px;color:var(--text-2);font-weight:700}
+.ai-panel textarea,.ai-panel input:not([type=file]),.ai-draft input:is([type=text],[type=time]){display:block;width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--text);font:inherit;font-size:16px}
 .ai-panel textarea{resize:none}
 
-.ai-date-label{display:grid;gap:4px;max-width:200px}
+.ai-draft-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:10px 16px}
+.ai-draft-control{display:grid;gap:4px;align-content:start;min-width:0}
+.ai-draft-group,.ai-draft-note{grid-column:1/-1}
+.ai-draft-group .chips{margin-top:0}
+.ai-draft-group .chip-sel{min-width:0}
+.ai-draft-group .chip-sel .dp-menu{position:static;min-width:0;width:100%;margin-top:4px}
+.ai-draft-group .chip-sel{display:grid}
+.ai-draft-control .colors{grid-template-columns:repeat(6,minmax(0,1fr));width:min(100%,19rem);column-gap:0}
+.ai-draft-control .colors label{width:max(calc(100% - 2px),min(44px,100%));max-width:48px}
+.ai-draft-note .schedule-note{min-height:64px}
+.ai-draft .ai-tools .btn{flex:1 1 auto}
 #aiNewChat[hidden],#aiChat[hidden],#aiWelcome[hidden]{display:none!important}
 .sr-mask.ai-chat-open .sr-bar-in{max-width:760px}
 .ai-chat-open #aiHeading{flex:1;min-width:0}
@@ -1737,7 +1747,6 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-reply-components .ai-draft{overflow-wrap:anywhere}
 .ai-reply-components .ai-draft>button,.ai-reply-components .ai-draft>label{display:block;text-align:start;margin-top:.5rem;max-width:100%}
 .ai-reply-components .ai-draft>label{min-height:44px;align-content:center}
-.ai-reply-components .ai-draft>.ai-date-label{display:grid;width:min(215px,100%)}
 .ai-reply-components .ai-checklist{display:grid;gap:1px;overflow:hidden;border-radius:14px;background:var(--line)}
 .ai-checklist label{min-height:44px;display:flex;gap:10px;align-items:center;padding:8px 12px;margin:0;overflow-wrap:anywhere;background:var(--surface)}
 .ai-checklist input{inline-size:18px;block-size:18px;flex:none}
@@ -1941,7 +1950,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 
 <!-- 日期选择器（移植自 data-Calculation 的 iOS 风格选择器，去掉时分秒部分） -->
 <div class="dp-mask" id="dpMask" hidden>
-  <div class="dp" id="dpCard">
+  <div class="dp" id="dpCard" role="dialog" aria-modal="true" aria-label="选择日期">
     <div class="dp-head">
       <div class="dp-sel">
         <button type="button" class="dp-selbtn" id="dpYearBtn" aria-haspopup="listbox"><span id="dpYearTxt">2026</span> 年</button>
@@ -2030,7 +2039,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 
     <div class="field">
       <label for="fNote">备注</label>
-      <textarea id="fNote" rows="3" maxlength="500" placeholder="注意事项、想对自己说的话……（可不填）"></textarea>
+      <textarea class="schedule-note" id="fNote" rows="3" maxlength="500" placeholder="注意事项、想对自己说的话……（可不填）"></textarea>
     </div>
 
     </div>
@@ -2111,18 +2120,18 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       <label>分组</label>
       <!-- 选已有 / 新建 二选一：选的时候不出现输入框，新建的时候不出现选项。
            已有分组收进中间那个下拉，分组再多这一行也只占一行高 -->
-      <div class="chips" id="fGroupChips">
-        <button type="button" id="fGroupNone">不分组</button>
-        <span class="chip-sel" id="fGroupSelWrap">
-          <button type="button" id="fGroupSelBtn"><span id="fGroupSelTxt">选择已有分组</span></button>
-          <div class="dp-menu" id="fGroupMenu" role="listbox" hidden></div>
+      <div class="chips" id="fGroupChips" data-group="chips">
+        <button type="button" id="fGroupNone" data-group="none">不分组</button>
+        <span class="chip-sel" id="fGroupSelWrap" data-group="wrap">
+          <button type="button" id="fGroupSelBtn" data-group="toggle"><span id="fGroupSelTxt" data-group="text">选择已有分组</span></button>
+          <div class="dp-menu" id="fGroupMenu" data-group="menu" role="listbox" hidden></div>
         </span>
-        <button type="button" id="fGroupNewBtn">＋ 新建分组</button>
+        <button type="button" id="fGroupNewBtn" data-group="newButton">＋ 新建分组</button>
       </div>
-      <div id="fGroupNew" hidden>
-        <input type="text" id="fGroup" maxlength="12" placeholder="输入新分组的名字" autocomplete="off">
+      <div id="fGroupNew" data-group="newField" hidden>
+        <input type="text" id="fGroup" data-group="input" maxlength="12" placeholder="输入新分组的名字" autocomplete="off">
         <div class="chips">
-          <button type="button" id="fGroupBack">← 返回选择已有分组</button>
+          <button type="button" id="fGroupBack" data-group="back">← 返回选择已有分组</button>
         </div>
       </div>
     </div>
@@ -2337,7 +2346,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=6"></script>
+<script src="schedule-ai.js?v=7"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -4380,6 +4389,7 @@ function applyTheme(){
      notify(title, msg)                               只有一个「好」 */
 var askMask = document.getElementById("askMask");
 var askCb = null, askExtraCb = null, askPrevOverflow = "";
+let askReturnFocus = null;
 function ask(o){
   document.getElementById("askTitle").textContent = o.title || "";
   var m = document.getElementById("askMsg");
@@ -4400,7 +4410,9 @@ function ask(o){
   askCb = o.onOk || null;
   askPrevOverflow = document.body.style.overflow;   /* 可能叠在别的弹窗上：关掉时恢复成原来的锁定状态 */
   document.body.style.overflow = "hidden";
+  askReturnFocus = o.returnFocus || null;
   askMask.hidden = false;
+  if(askReturnFocus) document.getElementById("askCancel").focus({preventScroll:true});
 }
 function notify(title, msg){ ask({title:title, msg:msg, single:true}); }
 function askClose(run){
@@ -4408,6 +4420,9 @@ function askClose(run){
   askMask.hidden = true;
   document.body.style.overflow = askPrevOverflow;
   var cb = askCb; askCb = null;
+  const trigger = askReturnFocus;
+  askReturnFocus = null;
+  if(trigger?.isConnected) trigger.focus({preventScroll:true});
   if(run && cb) cb();
 }
 document.getElementById("askOk").addEventListener("click", function(){ askClose(true); });
@@ -4419,6 +4434,7 @@ document.getElementById("askExtra").addEventListener("click", function(){
   if(cb) cb();
 });
 askMask.addEventListener("click", function(e){ if(e.target === askMask) askClose(false); });
+askMask.addEventListener("keydown",function(e){ if(askReturnFocus) trapScheduleFocus(askMask,e); });
 
 /* ================= 菜单 ================= */
 var menu = document.getElementById("menu");
@@ -5190,12 +5206,9 @@ var dpYearMenu = document.getElementById("dpYearMenu");
 var dpMonthMenu = document.getElementById("dpMonthMenu");
 var dpY = 2026, dpM = 9, dpD = 1;
 
-function setFormDate(s){                 /* 同时更新隐藏值和按钮上看得见的文字 */
-  var d = parseYMD(s);
-  fDate.value = d ? s : "";
-  var btn = document.getElementById("fDateBtn");
-  var txt = document.getElementById("fDateTxt");
-  var sub = document.getElementById("fDateSub");
+function paintDateTrigger(btn, d){
+  var txt = btn.querySelector(".date-main > span:first-child");
+  var sub = btn.querySelector(".date-sub");
   if(d){
     txt.textContent = ymd(d) + " " + WEEK[d.getDay()];
     sub.textContent = lunarLabel(d);
@@ -5206,6 +5219,11 @@ function setFormDate(s){                 /* 同时更新隐藏值和按钮上看
     sub.textContent = ""; sub.hidden = true;
     btn.classList.add("empty");
   }
+}
+function setFormDate(s){
+  var d = parseYMD(s);
+  fDate.value = d ? s : "";
+  paintDateTrigger(document.getElementById("fDateBtn"), d);
   if(!daysTyping){ daysSrc = false; syncDaysInput(); }   /* 正在填天数时别回写，免得光标跳 */
   if(cdTimer) paintCountdown();
 }
@@ -5289,7 +5307,7 @@ function dpMarkSel(g, dd){
 function dpRender(rot){
   if(!rot) dpc.back = null;
   dpcStop();     /* 调用方（点格子 / 菜单 / 今天 / 翻月落定）都已写好确定的年月：动画直接停，不能再补翻一次 */
-  var t = formToday();             /* 归档的日程：日历上标的「今天」是归档那天 */
+  var t = dpTarget.base();         /* 归档的日程：日历上标的「今天」是归档那天 */
   dpHead(dpY, dpM);
   var i, bs = dpYearMenu.children;
   for(i = 0; i < bs.length; i++) bs[i].className = (+bs[i].getAttribute("data-y") === dpY) ? "on" : "";
@@ -5322,7 +5340,7 @@ function dpRender(rot){
 var GAN = "甲乙丙丁戊己庚辛壬癸", ZHI = "子丑寅卯辰巳午未申酉戌亥", SHENG = "鼠牛虎兔龙蛇马羊猴鸡狗猪";
 function dpPaintInfo(y, m, dd){       /* 不传＝当前选中；翻页动画开始时传「将要翻到的那一天」，详情条跟顶上的年月一起换 */
   if(y === undefined){ y = dpY; m = dpM; dd = dpD; }
-  var d = new Date(y, m - 1, dd), t = formToday();   /* 归档的日程：「N 天前」也从归档那天算，和日历上标的「今天」一致 */
+  var d = new Date(y, m - 1, dd), t = dpTarget.base();   /* 归档的日程：「N 天前」也从归档那天算，和日历上标的「今天」一致 */
   var n = dayDiff(d, t);
   document.getElementById("dpI1").textContent = m + "月" + dd + "日 " + WEEK[d.getDay()];
   document.getElementById("dpRel").textContent = n === 0 ? "今天" : n === 1 ? "明天" : n === -1 ? "昨天" : n > 0 ? n + " 天后" : (-n) + " 天前";
@@ -5331,34 +5349,49 @@ function dpPaintInfo(y, m, dd){       /* 不传＝当前选中；翻页动画开
   document.getElementById("dpI2").textContent = s;
 }
 
-function dpOpen(){
+var dpTarget = null;
+function dpOpen(trigger, value, base, onDone){
+  if(document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement){
+    document.activeElement.blur();
+  }
+  dpTarget = {trigger, base, onDone};
   dpBuildMenus();
-  var d = parseYMD(fDate.value) || formToday();
+  var d = parseYMD(value) || base();
   dpY = d.getFullYear(); dpM = d.getMonth() + 1; dpD = d.getDate();
   dpCloseMenus();
   dpRender();
   dpMask.hidden = false;
+  document.getElementById("dpCancel").focus({preventScroll:true});
 }
-function dpClose(){ dpcFinish(); dpc.track = false; dpc.lock = false; dpCloseMenus(); dpMask.hidden = true; }
-
-document.getElementById("fDateBtn").addEventListener("click", dpOpen);
+function dpClose(){
+  dpcFinish(); dpc.track = false; dpc.lock = false;
+  dpCloseMenus(); dpMask.hidden = true;
+  const trigger = dpTarget?.trigger;
+  dpTarget = null;
+  if(trigger?.isConnected && !trigger.disabled) trigger.focus({preventScroll:true});
+}
+const formDateTrigger = document.getElementById("fDateBtn");
+formDateTrigger.addEventListener("click", function(){ dpOpen(formDateTrigger, fDate.value, formToday, setFormDate); });
 document.getElementById("dpYearBtn").addEventListener("click", function(e){ e.stopPropagation(); dpToggleMenu(dpYearMenu); });
 document.getElementById("dpMonthBtn").addEventListener("click", function(e){ e.stopPropagation(); dpToggleMenu(dpMonthMenu); });
 document.getElementById("dpToday").addEventListener("click", function(){
-  var t = formToday();
+  var t = dpTarget.base();
   dpY = t.getFullYear(); dpM = t.getMonth() + 1; dpD = t.getDate();
   dpCloseMenus(); dpRender();
 });
 document.getElementById("dpCancel").addEventListener("click", dpClose);
 document.getElementById("dpDone").addEventListener("click", function(){
   dpcFinish();                                        /* 刚滑到下个月就点完成：先落定，取到的才是看见的那个月 */
-  setFormDate(ymd(new Date(dpY, dpM - 1, dpD)));
+  const value = ymd(new Date(dpY, dpM - 1, dpD));
+  const callback = dpTarget?.onDone;
   dpClose();
+  if(callback) callback(value);
 });
 document.getElementById("dpCard").addEventListener("click", function(e){
   if(!e.target.closest(".dp-sel")) dpCloseMenus();   /* 点空白处收起年/月菜单 */
 });
 dpMask.addEventListener("click", function(e){ if(e.target === dpMask) dpClose(); });
+dpMask.addEventListener("keydown",function(e){ trapScheduleFocus(dpMask,e); });
 
 /* ---- 日历左右滑切月（2026-10-30 照一日轨道 day-rail 搬来，参数一个没改，三个站手感一致） ----
    翻页物理照 iOS（来由见记忆库 feedback_ios_gesture_recipe §4.6「翻页物理」）：
@@ -5699,86 +5732,91 @@ function setExcl(on){
 document.getElementById("fExclBtn").addEventListener("click", function(){ setExcl(!exclState); });
 fModes.addEventListener("change", syncModeUI);
 var fColors = document.getElementById("fColors");
-var fGroup = document.getElementById("fGroup");
-var fGroupChips = document.getElementById("fGroupChips");
-
-/* 分组是"二选一"：要么在已有分组里挑一个（含"不分组"），要么新建一个。
-   两种模式互斥——挑的时候不出现输入框，新建的时候不出现选项列表。 */
-var fGroupNew = document.getElementById("fGroupNew");
-var groupPick = "";        /* 选择模式下当前选中的分组（空字符串＝不分组） */
-var groupMode = "pick";    /* pick | new */
-
-var fGroupMenu   = document.getElementById("fGroupMenu");
-var fGroupSelWrap= document.getElementById("fGroupSelWrap");
-
-/* 已有分组收进下拉里：分组再多，这一行也只占一行高度，不会换行把表单撑长 */
-function buildGroupMenu(){
-  fGroupMenu.innerHTML = "";
-  allGroups().forEach(function(g){
-    var b = document.createElement("button");
-    b.type = "button";
-    b.textContent = g;
-    b.className = (groupMode === "pick" && groupPick === g) ? "on" : "";
-    b.addEventListener("click", function(){
-      groupPick = g;
-      groupMode = "pick";
-      fGroupMenu.hidden = true;
-      syncGroupUI();
-    });
-    fGroupMenu.appendChild(b);
-  });
-}
-function syncGroupUI(){
-  var groups = allGroups();
-  var picked = (groupMode === "pick" && groupPick !== "");
-  /* 没有任何已有分组时，中间那个下拉整个不出现 */
-  fGroupSelWrap.hidden = (groups.length === 0);
-  document.getElementById("fGroupSelTxt").textContent = picked ? groupPick : "选择已有分组";
-  document.getElementById("fGroupSelBtn").className = picked ? "on" : "";
-  document.getElementById("fGroupNone").className =
-    (groupMode === "pick" && groupPick === "") ? "on" : "";
-  document.getElementById("fGroupNewBtn").className = (groupMode === "new") ? "on" : "";
-  buildGroupMenu();
-  fGroupNew.hidden = (groupMode !== "new");
-  fGroupChips.hidden = (groupMode === "new");   /* 新建时把选项收起来，避免两套并存 */
-  if(groupMode !== "pick") fGroupMenu.hidden = true;
-}
-
-document.getElementById("fGroupNone").addEventListener("click", function(){
-  groupPick = ""; groupMode = "pick"; fGroupMenu.hidden = true; syncGroupUI();
-});
-document.getElementById("fGroupSelBtn").addEventListener("click", function(e){
-  e.stopPropagation();
-  var openIt = fGroupMenu.hidden;
-  fGroupMenu.hidden = !openIt;
-  if(openIt){
-    var cur = fGroupMenu.querySelector(".on");
-    if(cur) cur.scrollIntoView({block:"center"});
+const formGroupRoot = document.getElementById("fGroupChips").parentElement;
+const draftGroupTemplate = formGroupRoot.cloneNode(true);
+draftGroupTemplate.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+let openScheduleGroup = null;
+function scheduleGroupPicker(root, onChange = ()=>{}){
+  const find = key => root.querySelector('[data-group="' + key + '"]');
+  const chips = find("chips"), wrap = find("wrap"), menu = find("menu");
+  const toggle = find("toggle"), none = find("none"), input = find("input");
+  let pick = "", mode = "pick", unresolved = false;
+  function close(){
+    menu.hidden = true;
+    toggle.setAttribute("aria-expanded","false");
+    if(openScheduleGroup === picker) openScheduleGroup = null;
   }
+  function paint(){
+    wrap.hidden = !allGroups().length;
+    find("text").textContent = pick || "选择已有分组";
+    toggle.classList.toggle("on", mode === "pick" && !!pick);
+    none.classList.toggle("on", mode === "pick" && !pick && !unresolved);
+    find("newField").hidden = mode !== "new";
+    chips.hidden = mode === "new";
+  }
+  function select(name){
+    picker.set(name);
+    onChange(picker);
+  }
+  const picker = {
+    root, close, toggle,
+    get mode(){ return mode; },
+    get value(){ return mode === "new" ? input.value.trim().slice(0,12) : pick; },
+    get unresolved(){ return unresolved || mode === "new" && !this.value; },
+    set(name, create = false, issue = false){
+      pick = create ? "" : name;
+      mode = create ? "new" : "pick";
+      unresolved = issue;
+      input.value = create ? name : "";
+      close();
+      paint();
+    }
+  };
+  toggle.setAttribute("aria-expanded","false");
+  none.addEventListener("click",()=>select(""));
+  toggle.addEventListener("click",()=>{
+    if(!menu.hidden){ close(); return; }
+    openScheduleGroup?.close();
+    menu.replaceChildren(...allGroups().map(name=>{
+      const button = aiButton(name, name === pick ? "on" : "",()=>{ select(name); toggle.focus({preventScroll:true}); });
+      return button;
+    }));
+    menu.hidden = false;
+    toggle.setAttribute("aria-expanded","true");
+    openScheduleGroup = picker;
+    menu.scrollTop = menu.querySelector(".on")?.offsetTop || 0;
+    if(root.classList.contains("ai-draft-group")){
+      menu.scrollIntoView({block:"nearest"});
+    }
+  });
+  find("newButton").addEventListener("click",()=>{
+    input.value = "";
+    mode = "new";
+    close();
+    paint();
+    input.focus();
+    onChange(picker);
+  });
+  input.addEventListener("input",()=>onChange(picker));
+  find("back").addEventListener("click",()=>{
+    mode = "pick";
+    paint();
+    find("newButton").focus({preventScroll:true});
+    onChange(picker);
+  });
+  return picker;
+}
+const formGroup = scheduleGroupPicker(formGroupRoot);
+document.addEventListener("click",function(e){
+  if(openScheduleGroup && !openScheduleGroup.root.contains(e.target)) openScheduleGroup.close();
 });
-document.getElementById("fGroupNewBtn").addEventListener("click", function(){
-  groupMode = "new";
-  fGroup.value = "";
-  fGroupMenu.hidden = true;
-  syncGroupUI();
-  try{ fGroup.focus(); }catch(e){}     /* 同步调用，iOS 才会弹键盘（同 openForm） */
-});
-/* 点表单里别处就把这个下拉收起来 */
 form.addEventListener("click", function(e){
-  if(!fGroupMenu.hidden && !e.target.closest("#fGroupSelWrap")) fGroupMenu.hidden = true;
   if(!e.target.closest("#fTimeRow")){
     document.getElementById("fHourMenu").hidden = true;
     document.getElementById("fMinMenu").hidden = true;
   }
 });
-/* 当前表单要保存的分组名 */
-function currentGroup(){
-  return (groupMode === "new") ? fGroup.value.trim().slice(0, 12) : groupPick;
-}
-document.getElementById("fGroupBack").addEventListener("click", function(){
-  groupMode = "pick";
-  syncGroupUI();
-});
+function currentGroup(){ return formGroup.value; }
 
 /* 置顶是一个开关：左边写当前状态，右边写点了会发生什么，不再是两个并排选项 */
 var pinState = false;
@@ -5798,16 +5836,22 @@ function cleanNote(s){
   return typeof s === "string" ? s.replace(/\r\n?/g, "\n").trim().slice(0, 500) : "";
 }
 
-COLORS.forEach(function(c, i){
-  var id = "clr" + i;
-  var input = document.createElement("input");
-  input.type = "radio"; input.name = "color"; input.value = c; input.id = id;
-  var label = document.createElement("label");
-  label.setAttribute("for", id);
-  label.style.background = c;
-  label.title = c;
-  fColors.appendChild(input); fColors.appendChild(label);
-});
+const AI_COLOR_NAMES = ["blue","orange","red","green","purple","gray"];
+const AI_COLOR_LABELS = ["蓝色","橙色","红色","绿色","紫色","灰色"];
+function buildScheduleColors(container, prefix){
+  COLORS.forEach(function(c, i){
+    var id = prefix + i;
+    var input = document.createElement("input");
+    input.type = "radio"; input.name = prefix === "clr" ? "color" : prefix; input.value = c; input.id = id;
+    input.setAttribute("aria-label", AI_COLOR_LABELS[i]);
+    var label = document.createElement("label");
+    label.setAttribute("for", id);
+    label.style.background = c;
+    label.title = AI_COLOR_LABELS[i];
+    container.appendChild(input); container.appendChild(label);
+  });
+}
+buildScheduleColors(fColors, "clr");
 function pickedColor(){
   var r = form.querySelector('input[name="color"]:checked');
   return r ? r.value : COLORS[0];
@@ -5853,10 +5897,7 @@ function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ �
   if(mr) mr.checked = true;
   syncModeUI();
   /* 分组：已有的就选中它，没有就落在"不分组"，一律从选择模式进 */
-  groupPick = ev ? (ev.group || "") : (typeof presetGroup === "string" ? presetGroup : "");
-  groupMode = "pick";
-  fGroup.value = "";
-  syncGroupUI();
+  formGroup.set(ev ? (ev.group || "") : (typeof presetGroup === "string" ? presetGroup : ""));
   setColor(ev ? ev.color : COLORS[0]);
   fDelete.hidden = !ev;
   setPinState(!!(ev && ev.pinned));
@@ -5927,6 +5968,7 @@ document.addEventListener("keydown", function(e){
     if(sortOpen){ closeSortMenu(true); return; }
     if(!gpMask.hidden){ closeGroupSheet(); return; }
     if(!dpMask.hidden){ dpClose(); return; }
+    if(openScheduleGroup){ const picker = openScheduleGroup; picker.close(); picker.toggle.focus({preventScroll:true}); return; }
     if(!mvMask.hidden){ mvClose(); return; }
     if(mask.hidden && srOpen){ srClose(); return; }   /* 搜索层上面开着编辑弹窗时，先关弹窗 */
     if(selMode && mask.hidden){ selExit(); return; }
@@ -5950,6 +5992,15 @@ function addSchedule(fields, now){
   }
   return event;
 }
+function updateSchedule(ev, fields, now){
+  const group = fields.group ?? (ev.group || "").trim();
+  const pinned = fields.pinned ?? isPinned(ev);
+  if(!isArchived(ev) && !pinned && (isPinned(ev) || (ev.group || "").trim() !== group)) ev.order = joinOrder(ev,group);
+  Object.assign(ev,fields);
+  if(!ev.note) delete ev.note;
+  ev.updatedAt = now;
+  delete ev.demo;
+}
 form.addEventListener("submit", function(e){
   e.preventDefault();
   var title = fTitle.value.replace(/\n+/g, " ").trim() || "未命名";
@@ -5965,20 +6016,8 @@ form.addEventListener("submit", function(e){
   if(editingId){
     for(var i=0;i<state.events.length;i++){
       if(state.events[i].id === editingId){
-        /* 回到 / 换进一个分组（取消置顶、改了分组）：分组留在原位，不被这条拽走，见 joinOrder */
-        if(!savingAr && !pinnedNow && (isPinned(state.events[i]) || (state.events[i].group || "").trim() !== group))
-          state.events[i].order = joinOrder(state.events[i], group);
-        state.events[i].title = title;
-        state.events[i].date = date;
-        state.events[i].mode = mode;
-        state.events[i].group = group;
-        state.events[i].time = formTime;
-        state.events[i].excl = exclState;
-        state.events[i].color = pickedColor();
-        state.events[i].pinned = pinnedNow;
-        if(note) state.events[i].note = note; else delete state.events[i].note;
-        state.events[i].updatedAt = now;
-        delete state.events[i].demo;    /* 你动过的示例就是你的数据了，照常参与同步 */
+        updateSchedule(state.events[i],{title,date,mode,group,time:formTime,excl:exclState,
+          color:pickedColor(),pinned:pinnedNow,note},now);
       }
     }
   }else{
@@ -7153,16 +7192,18 @@ document.getElementById("cfOk").addEventListener("click", function(){
   document.body.style.overflow = "";
   cfTarget = null;
   if(!id) return;
-  /* 走墓碑，不真删：否则另一台设备会把它当"我这儿没有的新条目"再同步回来 */
-  var tnow = Date.now();
-  state.events.forEach(function(x){
-    if(x.id === id){ x.deletedAt = tnow; x.updatedAt = tnow; }
-  });
+  if(!mask.hidden) closeForm();
+  deleteSchedule(id);
+});
+function deleteSchedule(id){
+  const ev = lswEvent(id);
+  if(!ev || ev.deletedAt) return;
+  /* 保留墓碑，让另一台设备同步同一次删除。 */
+  ev.deletedAt = ev.updatedAt = Date.now();
   lswClose(false);
-  if(!mask.hidden) closeForm();       /* 从编辑弹窗里点的删除：一起关掉 */
   pruneExpanded();
   save(); queueSync(); render();
-});
+}
 
 /* ---- 手势 ---- */
 document.addEventListener("touchstart", function(e){
@@ -7278,7 +7319,7 @@ var SD_DEAD = 10;         /* 起手死区 */
 var dcMask = document.getElementById("dcMask");
 var formOrig = "";
 function formSnap(){
-  return JSON.stringify([fTitle.value, fDate.value, formTime, pickedMode(), groupMode, currentGroup(), pickedColor(), pinState, exclState, fNote.value]);
+  return JSON.stringify([fTitle.value, fDate.value, formTime, pickedMode(), formGroup.mode, currentGroup(), pickedColor(), pinState, exclState, fNote.value]);
 }
 /* 按 DOM 顺序排：后面的盖在前面的上面，手势只归最上面那个打开着的 */
 var SHEETS = [
@@ -8416,6 +8457,13 @@ function srFit(){
   srMask.style.top = Math.max(0, Math.round(vv.offsetTop || 0)) + "px";
   srMask.style.height = Math.round(vv.height) + "px";
   srMask.style.bottom = "auto";
+  const editingDraft = srAssistant && document.activeElement.closest(".ai-draft :is(textarea,input[type=text])");
+  if(editingDraft){
+    const field = editingDraft.getBoundingClientRect();
+    const view = srList.getBoundingClientRect();
+    if(field.top < view.top || field.height > view.height) srList.scrollTop += field.top - view.top - 8;
+    else if(field.bottom > view.bottom) srList.scrollTop += field.bottom - view.bottom + 8;
+  }
 }
 srList.addEventListener("scroll", function(){ srBarEl.classList.toggle("scrolled", srList.scrollTop > 2); }, {passive:true});
 if(window.visualViewport){ visualViewport.addEventListener("resize", srFit); visualViewport.addEventListener("scroll", srFit); }
@@ -8436,9 +8484,10 @@ document.addEventListener("touchmove", function(e){
   var t = e.touches[0]; if(!t) return;
   if(Math.abs(t.clientY - srGuardY0) > 8 && document.activeElement === srInput) srInput.blur();
   var n = document.elementFromPoint(t.clientX, t.clientY);
-  if(n === aiText && srAssistant){
+  var innerScroll = srAssistant && n && n.closest("#aiText, .ai-draft .schedule-note, .ai-draft-group .dp-menu");
+  if(innerScroll){
     var innerDy = t.clientY - srGuardY;
-    if(innerDy < 0 && aiText.scrollTop + aiText.clientHeight < aiText.scrollHeight - 1 || innerDy > 0 && aiText.scrollTop > 0){
+    if(innerDy < 0 && innerScroll.scrollTop + innerScroll.clientHeight < innerScroll.scrollHeight - 1 || innerDy > 0 && innerScroll.scrollTop > 0){
       srGuardY = t.clientY;
       return;
     }
@@ -9647,7 +9696,7 @@ function aiFollowScroll(follow){
 }
 function aiStartTurn(source){
   const old = aiTurn;
-  if(old) old.widgets.querySelectorAll("button:not(.ai-view-card), input, select").forEach(el=>{ el.disabled = true; });
+  if(old) old.widgets.querySelectorAll("button:not(.ai-view-card), input, textarea, select").forEach(el=>{ el.disabled = true; });
   const turn = aiEl("article","ai-turn"), user = aiEl("div","ai-message-user");
   user.setAttribute("aria-label","你");
   user.append(aiEl("p","",source));
@@ -9717,8 +9766,8 @@ function assistantShowCards(parent, events, words, onPick, showTime) {
     const row = srEventRow(ev, isArchived(ev), base, words, false,
       onPick ? () => {
         const current = liveEvents().find(item=>item.id === ev.id);
-        if(current) onPick(current);
-        else aiTurn.status.textContent = "这张卡片已经删除，请重新查询。";
+        if(!current) { aiTurn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
+        try{ onPick(current); }catch(error){ aiTurn.status.textContent = error.message; }
       } : null, showTime);
     if(!onPick) row.classList.add("ai-view-card");
     return row;
@@ -9744,7 +9793,7 @@ function assistantChoose(list, terms, onPick, label){
     });
   }
 }
-function assistantAnswer(ev, source = "", showCard = true) {
+function assistantAnswer(ev, source = "", showCard = true, latestSubject = "") {
   assistantState = {id:ev.id, anchor:ev.date};
   const t = isArchived(ev) ? arDay(ev) : today();
   const n = dayDiff(parseYMD(ev.date),t);
@@ -9754,9 +9803,13 @@ function assistantAnswer(ev, source = "", showCard = true) {
   const weekday = "星期" + "日一二三四五六"[parseYMD(ev.date).getDay()];
   let summary = "「" + ev.title + "」在 " + ev.date + "（" + weekday + "），" + label;
   if(/周几|星期几|礼拜几/.test(source)) summary = "「" + ev.title + "」在" + weekday;
-  else if(/哪个组|分[到在]哪|分组/.test(source)) summary = "「" + ev.title + "」" + (ev.group ? "在「" + ev.group + "」分组里" : "还没有分组");
+  else if(/哪个(?:分)?组|什么分组|分[到在]哪|分组是什么|^分组[？?]?$/.test(source)) summary = "「" + ev.title + "」" + (ev.group ? "在「" + ev.group + "」分组里" : "还没有分组");
   else if(/几点|时刻|具体时间/.test(source)) summary = "「" + ev.title + "」" + (ev.time ? "的时间是 " + ev.time : "只记了日期，还没设置具体时刻");
-  else if(isArchived(ev)) summary += "（按归档当天计算）";
+  else if(latestSubject){
+    summary = /多久|几天|多少天/.test(source) ?
+      "距上次" + latestSubject + "已过 " + Math.max(0,dayDiff(today(),parseYMD(ev.date))) + " 天（" + ev.date + "）" :
+      "上次" + latestSubject + "是 " + ev.date + "（" + weekday + "）";
+  }else if(isArchived(ev)) summary += "（按归档当天计算）";
   const box = assistantBlock(summary,showCard ? "card" : "detail",1);
   if(showCard) assistantShowCards(box, [ev], [], null, !!ev.time);
   if(n < 0 && /生日/.test(ev.title)){
@@ -9771,6 +9824,106 @@ function assistantAnswer(ev, source = "", showCard = true) {
       assistantShowCards(next, [ev], []);
     });
   }
+}
+const scheduleChangeLabels = {delete:"删除日程",archive:"归档",restore:"移回主页",pin:"置顶",unpin:"取消置顶",
+  date:"修改日期",time:"修改时刻",title:"修改名称",group:"调整分组",note:"修改备注",color:"更换颜色"};
+function assistantChange(op, source, base){
+  const change = ScheduleAI.change(op,source);
+  if(!change) throw new Error("请说清要操作的日程名称，以及这次要做的一项改动。");
+  const {action,names,reference,archived} = change;
+  const eligible = liveEvents().filter(ev=>{
+    if(action === "restore" || archived) return isArchived(ev);
+    return action === "delete" || !isArchived(ev);
+  });
+  const contextCard = reference ? eligible.find(ev=>ev.id === assistantState.id) : null;
+  const candidates = reference ? (contextCard ? [contextCard] : []) :
+    ScheduleAI.namedMatches(eligible,source,names,(ev,terms)=>assistantMatch({title:ev.title},terms));
+  if(candidates.length === 1){
+    assistantPreviewChange(candidates[0],change,source,base);
+    return;
+  }
+  assistantState = {};
+  const box = assistantBlock(candidates.length ? "找到 " + candidates.length + " 张相关卡片，你指的是哪一张？" :
+    "没有找到要操作的日程，请核对卡片名称", candidates.length ? "choice" : "missing",candidates.length);
+  if(candidates.length) assistantShowCards(box,candidates,names.map(name=>name.toLowerCase()),ev=>assistantPreviewChange(ev,change,source,base),true);
+}
+function assistantPreviewChange(ev,{action,value},source,base){
+  const label = scheduleChangeLabels[action], version = ev.updatedAt;
+  const fields = {};
+  if(action === "date"){
+    fields.date = ScheduleAI.date(value,base);
+    if(!fields.date) throw new Error("请告诉我新日期，例如「改到下周五」。");
+  }
+  if(action === "time"){
+    fields.time = ScheduleAI.time(value);
+    if(value && !fields.time) throw new Error("请提供具体时刻，例如「下午三点」。");
+  }
+  if(action === "title"){
+    fields.title = value.replace(/\s*\n\s*/g," ").trim();
+    if(!fields.title || fields.title.length > 240) throw new Error("请提供 240 字以内的新名称。");
+  }
+  if(action === "group"){
+    fields.group = allGroups().find(g=>ScheduleAI.norm(g) === ScheduleAI.norm(value)) || value;
+    if(value && !allGroups().includes(fields.group) && (value.length > 12 || !/新建|创建/.test(source))){
+      throw new Error("请指定一个已有分组，或明确说要新建哪个分组。");
+    }
+  }
+  if(action === "note") fields.note = cleanNote(value);
+  if(action === "color"){
+    const name = value.replace(/(?:的)?颜色$/,"");
+    const index = AI_COLOR_LABELS.indexOf(name.endsWith("色") ? name : name + "色");
+    if(index === -1) throw new Error("可选颜色是" + AI_COLOR_LABELS.join("、") + "。");
+    fields.color = COLORS[index];
+  }
+  const changedField = Object.keys(fields)[0];
+  const targetPinned = action === "pin";
+  const pinChange = targetPinned || action === "unpin";
+  if(pinChange && isArchived(ev)) throw new Error("请先把这张日程移回主页，再设置置顶。");
+  assistantState = {id:ev.id,anchor:ev.date};
+  if(action === "archive" && isArchived(ev) || pinChange && isPinned(ev) === targetPinned ||
+     changedField && (ev[changedField] || "") === fields[changedField]){
+    const box = assistantBlock("「" + ev.title + "」已经是这个状态","card",1);
+    assistantShowCards(box,[ev],[],null,true);
+    return;
+  }
+  const box = assistantBlock("准备" + label + "「" + ev.title + "」，请确认","edit",1);
+  assistantShowCards(box,[ev],[],null,true);
+  if(changedField){
+    const display = v=>changedField === "color" ? AI_COLOR_LABELS[COLORS.indexOf(v)] || "默认颜色" : v || "未设置";
+    box.append(aiEl("p","ai-meta",display(ev[changedField]) + " → " + display(fields[changedField])));
+  }
+  const turn = aiTurn;
+  const apply = ()=>{
+    if(aiTurn !== turn || !srAssistant || !liveEvents().includes(ev) || ev.updatedAt !== version){
+      turn.status.textContent = "卡片已经变化，请重新查询。";
+      return;
+    }
+    if(action === "delete") deleteSchedule(ev.id);
+    else if(action === "archive") arArchive(ev.id);
+    else if(action === "restore") arRestore(ev.id);
+    else if(pinChange) lswTogglePin(ev.id);
+    else{
+      if(changedField === "group" && fields.group && !isArchived(ev)){
+        if(gsBroken || !gsSafe(()=>{gsEnsure(fields.group,Date.now());return true;},false)){
+          turn.status.textContent = "分组暂不可用，请刷新后重试。";
+          return;
+        }
+        if(!isExpanded(fields.group)) state.expanded.push(fields.group);
+      }
+      updateSchedule(ev,fields,Date.now());
+      pruneExpanded();
+      save(); queueSync(); render();
+    }
+    if(action === "delete") assistantState = {};
+    else assistantState = {id:ev.id,anchor:ev.date};
+    const result = assistantBlock("已" + label + "「" + ev.title + "」","action",1);
+    if(action !== "delete") assistantShowCards(result,[ev],[],null,true);
+  };
+  const button = aiButton(action === "delete" ? label : "确认" + label, action === "delete" ? "btn btn-danger" : "btn primary",()=>{
+    if(action === "delete") ask({title:"删除「" + ev.title + "」？",msg:delHint(),ok:"删除",danger:true,returnFocus:button,onOk:apply});
+    else apply();
+  });
+  box.append(button);
 }
 function assistantRun(data, source, base) {
   const op = data.operation || {}, kind = op.kind;
@@ -9791,20 +9944,12 @@ function assistantRun(data, source, base) {
   if(kind === "recall"){
     const ev = liveEvents().find(item=>item.id === previous.id);
     if(!ev) throw new Error("请先告诉我你指的是哪张日程卡片。");
-    assistantAnswer(ev, source, !/周几|星期几|礼拜几|哪个组|分[到在]哪|分组|几点|时刻|具体时间/.test(source));
+    assistantAnswer(ev, source, !/周几|星期几|礼拜几|哪个(?:分)?组|什么分组|分[到在]哪|分组是什么|^分组[？?]?$|几点|时刻|具体时间/.test(source));
     return true;
   }
-  if(kind === "reschedule"){
-    const ev=active.find(item=>item.id===previous.id);
-    const date=ScheduleAI.date(fromText(op.dateText),base);
-    if(!ev || !date) throw new Error("请先选中要改的日程，并告诉我新日期。");
-    const version=ev.updatedAt;
-    const box=assistantBlock("可以把「"+ev.title+"」改到 "+date+"，等你确认后保存","edit",1);
-    box.append(aiEl("p","ai-meta",ev.date+" → "+date));
-    assistantAction(box,"确认修改",()=>{
-      if(!liveEvents().includes(ev)||isArchived(ev)||ev.updatedAt!==version){aiStatus.textContent="卡片已变化，请重新查询。";return;}
-      ev.date=date; ev.updatedAt=Date.now(); delete ev.demo; save(); queueSync(); render(); assistantAnswer(ev);
-    });
+  if(kind === "change" || kind === "reschedule"){
+    const operation = kind === "reschedule" ? {action:"date",value:op.dateText,terms:op.terms} : op;
+    assistantChange(operation, source, base);
     return true;
   }
   const pick = (items, fn) => assistantChoose(items, terms, fn, ScheduleAI.birthdayOwner(source) ? assistantBirthdayLabel(source) : "");
@@ -9916,7 +10061,7 @@ function assistantFlags(){
 }
 function assistantBare(text){
   return /^[\p{L}\p{N}· -]{1,36}$/u.test(text) &&
-    !/新建|创建|新增|添加|安排|记录|查找|筛选|只看|过滤|归档|还有|几天|多久|哪|什么时候|如何|帮我|明天|今天|后天|昨天|下周|到期|提前|改成|放进|周末|整理|最忙|最挤/.test(text);
+    !/新建|创建|新增|添加|安排|记录|查找|筛选|只看|过滤|归档|还有|几天|多久|哪|什么时候|如何|帮我|删掉|删除|移除|改名|修改|移回主页|置顶|明天|今天|后天|昨天|下周|到期|提前|改成|放进|周末|整理|最忙|最挤/.test(text);
 }
 function assistantBirthdayLabel(source){
   const owner = source.match(/(?:我自己的|我的|自己(?:的)?|本人(?:的)?|(?:妈妈|母亲|老妈|爸爸|父亲|老爸|婆婆|岳母|丈母娘|岳父|外婆|外公|奶奶|爷爷)(?:的)?)(?=生日)/)?.[0];
@@ -9965,7 +10110,8 @@ function aiBusy(on){
   aiPanel.setAttribute("aria-busy", String(on));
 }
 function aiClose(){
-  if(aiPanel.contains(document.activeElement)) document.activeElement.blur();
+  if(srMask.contains(document.activeElement)) document.activeElement.blur();
+  openScheduleGroup?.close();
   aiPanel.hidden = aiChat.hidden = aiNewChat.hidden = true;
   srMask.classList.remove("ai-chat-open");
   aiFab.setAttribute("aria-expanded","false");
@@ -10003,17 +10149,18 @@ document.getElementById("aiExamples").addEventListener("click",function(e){
   aiRun.click();
 });
 aiFab.addEventListener("click", function(){ srOpenLayer(true); });
-srMask.addEventListener("keydown", function(e){
-  if(!srAssistant || e.key !== "Tab") return;
-  var controls = Array.from(srMask.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea, a[href]"))
-    .filter(function(el){ return el.getClientRects().length && el.tabIndex >= 0; });
+function trapScheduleFocus(container,e){
+  if(e.key !== "Tab") return;
+  const controls = Array.from(container.querySelectorAll("button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]"))
+    .filter(el=>el.getClientRects().length && el.tabIndex >= 0 && !el.closest("[inert]"));
   if(!controls.length) return;
-  var at = controls.indexOf(document.activeElement);
+  const at = controls.indexOf(document.activeElement);
   if(at < 0 || (e.shiftKey ? at === 0 : at === controls.length - 1)){
     e.preventDefault();
     controls[e.shiftKey ? controls.length - 1 : 0].focus();
   }
-});
+}
+srMask.addEventListener("keydown",e=>{ if(srAssistant) trapScheduleFocus(srMask,e); });
 aiChangeKey.addEventListener("click", function(){
   aiKeyUI(aiKeyBox.hidden);
   if(!aiKeyBox.hidden) aiKeyInput.focus();
@@ -10190,11 +10337,18 @@ function aiResolve(data,source,base){
   const plan = ScheduleAI.query(data,source,base,allGroups());
   if(!plan) throw new Error("没能确定查询条件，请补充日期、名称或分组。");
   plan.input = source;
-  if(intent === "query" && plan.answer === "remaining" && plan.terms.length){
+  if(intent === "query" && plan.answer && plan.terms.length){
     const facts = Object.assign({},plan,{terms:[],answer:"",state:plan.state === "due" && plan.duration === null ? "" : plan.state});
-    const eligible = liveEvents().filter(ev=>aiMatches(ev,today(),facts));
-    const matches = ScheduleAI.namedMatches(eligible,source,plan.terms,assistantMatch);
-    assistantChoose(matches,plan.terms,ev=>assistantAnswer(ev,source));
+    const todayDate = today();
+    const eligible = liveEvents().filter(ev=>aiMatches(ev,todayDate,facts) && (plan.answer !== "latest" || ev.date <= base));
+    const latest = plan.answer === "latest";
+    const titles = latest ? eligible.filter(ev=>assistantMatch({title:ev.title},plan.terms)) : [];
+    let matches = titles.length ? titles : ScheduleAI.namedMatches(eligible,source,plan.terms,assistantMatch);
+    if(latest && matches.length){
+      matches.sort((a,b)=>b.date.localeCompare(a.date));
+      matches = matches.filter(ev=>ev.date === matches[0].date);
+    }
+    assistantChoose(matches,plan.terms,ev=>assistantAnswer(ev,source,true,latest ? plan.terms.join("、") : ""));
   }else aiQueryCards(plan,intent === "filter");
 }
 async function aiReply(turn,controller,history){
@@ -10270,8 +10424,6 @@ aiRun.addEventListener("click",async function(){
     }
   }finally{ aiFinish(controller); }
 });
-var AI_COLOR_NAMES = ["blue","orange","red","green","purple","gray"];
-var AI_COLOR_LABELS = ["蓝色","橙色","红色","绿色","紫色","灰色"];
 function aiDraftMeta(draft, duplicate){
   var answer = aiCountdownAnswer(draft, today());
   var group = draft.group ? (draft.createGroup ? "新建分组 " : "分组 ") + draft.group : "不分组";
@@ -10336,45 +10488,97 @@ function aiApplyDraft(draft){
   fitTextarea(fNote);
   setColor(fields.color);
   setPinState(fields.pinned);
-  if(fields.group){
-    if(allGroups().includes(fields.group)) groupPick = fields.group;
-    else if(draft.createGroup){ groupMode = "new"; fGroup.value = fields.group; }
-    syncGroupUI();
-  }
+  if(fields.group && allGroups().includes(fields.group)) formGroup.set(fields.group);
+  else if(fields.group && draft.createGroup) formGroup.set(fields.group, true);
   var warnings = draft.warnings.slice();
   if(draft.groupIssue) warnings.push("请核对分组");
   aiApplied.textContent = warnings.length ? "草稿已填入 · " + warnings.join("、") : "草稿已填入，可修改后保存";
 }
+let aiColorPickerCount = 0;
+function aiDraftControls(draft, refresh){
+  const controls = aiEl("div","ai-draft-controls");
+  const dateField = aiEl("div","ai-draft-control");
+  const label = draft.mode === "up" ? "起算日期" : "目标日期";
+  const trigger = formDateTrigger.cloneNode(true);
+  trigger.removeAttribute("id");
+  trigger.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+  const paint = ()=>{
+    paintDateTrigger(trigger,parseYMD(draft.date));
+    trigger.setAttribute("aria-label",label + "：" + trigger.textContent.trim());
+  };
+  trigger.addEventListener("click",()=>dpOpen(trigger,draft.date,today,value=>{
+    if(draft.date !== value) draft.fromDays = false;
+    draft.date = value;
+    if(assistantState.draft === draft) assistantState.anchor = value;
+    paint();
+    refresh();
+  }));
+  paint();
+  dateField.append(aiEl("span","ai-draft-label",label),trigger);
+  const colorField = aiEl("div","ai-draft-control");
+  const colors = aiEl("div","colors");
+  colors.setAttribute("role","group");
+  colors.setAttribute("aria-label","颜色");
+  buildScheduleColors(colors,"aiColor" + (++aiColorPickerCount) + "-");
+  const colorInputs = Array.from(colors.querySelectorAll("input"));
+  const colorIndex = Math.max(0,AI_COLOR_NAMES.indexOf(draft.color));
+  colorInputs[colorIndex].checked = true;
+  controls.style.setProperty("--pc",COLORS[colorIndex]);
+  colors.addEventListener("change",e=>{
+    draft.color = AI_COLOR_NAMES[colorInputs.indexOf(e.target)];
+    controls.style.setProperty("--pc",e.target.value);
+    refresh();
+  });
+  colorField.append(aiEl("span","ai-draft-label","颜色"),colors);
+  const groupRoot = draftGroupTemplate.cloneNode(true);
+  groupRoot.className = "ai-draft-control ai-draft-group";
+  groupRoot.querySelector("label").className = "ai-draft-label";
+  const groupInput = groupRoot.querySelector("[data-group=input]");
+  groupInput.setAttribute("aria-label","新分组名称");
+  const groupPicker = scheduleGroupPicker(groupRoot,picker=>{
+    draft.group = picker.value;
+    draft.createGroup = picker.mode === "new";
+    draft.groupIssue = picker.unresolved;
+    groupHint.hidden = !draft.groupIssue;
+    groupHint.textContent = draft.createGroup ? "请输入新分组名称。" : "请核对分组。";
+    refresh();
+  });
+  const groupHint = aiEl("p","ai-meta","找不到原文指定的分组，请选择已有分组或新建分组。");
+  groupHint.hidden = !draft.groupIssue;
+  groupRoot.append(groupHint);
+  groupPicker.set(draft.group || "",!!draft.createGroup,!!draft.groupIssue);
+  const noteField = aiEl("label","ai-draft-control ai-draft-note");
+  const note = document.getElementById("fNote").cloneNode(true);
+  note.removeAttribute("id");
+  note.style.height = "";
+  note.rows = 2;
+  note.value = draft.note || "";
+  note.addEventListener("input",()=>{
+    draft.note = note.value;
+    fitTextarea(note);
+  });
+  noteField.append(aiEl("span","ai-draft-label","备注"),note);
+  controls.append(dateField,colorField,groupRoot,noteField);
+  return controls;
+}
 function aiRenderDrafts(drafts){
   if(drafts.length === 1){
-    var d = drafts[0], item = aiEl("div", "ai-draft");
-    var meta = aiEl("p", "ai-meta ai-draft-meta");
-    meta.append.apply(meta, aiDraftMeta(d));
-    item.append(aiEl("strong", "", d.title), meta);
-    if(d.note) item.append(aiEl("p", "ai-meta", "备注 " + d.note));
-    if(d.warnings.length) item.append(aiEl("p", "ai-meta", d.warnings.join("、")));
-    if(d.groupIssue) item.append(aiEl("p", "ai-meta", "找不到原文指定的分组，请在详情中选择。"));
-    const date = aiEl("input");
-    date.type = "date";
-    date.value = d.date;
-    date.min = "1900-01-01";
-    date.max = "2199-12-31";
-    const dateLabel = aiEl("label","ai-date-label","目标日期");
-    dateLabel.append(date);
+    const d = drafts[0], item = aiEl("div","ai-draft");
+    const meta = aiEl("p","ai-meta ai-draft-meta");
+    item.append(aiEl("strong","",d.title),meta);
+    if(d.warnings.length) item.append(aiEl("p","ai-meta",d.warnings.join("、")));
     const actions = aiEl("div","ai-tools");
     const saveButton = aiButton("保存日程","btn primary",()=>aiSaveDrafts([d]));
     const inspect = aiButton("查看并修改","btn",()=>aiApplyDraft(d));
-    saveButton.disabled = !d.date || !!d.groupIssue;
-    date.addEventListener("input",()=>{
-      d.date = date.validity.valid ? date.value : "";
-      d.fromDays = false;
-      if(assistantState.draft === d) assistantState.anchor = d.date;
+    const refresh = ()=>{
       saveButton.disabled = !d.date || !!d.groupIssue;
       meta.replaceChildren(...aiDraftMeta(d));
-    });
+    };
     actions.append(saveButton,inspect);
-    item.append(dateLabel,actions);
+    item.append(aiDraftControls(d,refresh),actions);
     aiTurn.widgets.append(item);
+    fitTextarea(item.querySelector("textarea"));
+    refresh();
     return;
   }
   var entries = [];
@@ -10389,7 +10593,7 @@ function aiRenderDrafts(drafts){
     entries.forEach(function(entry){
       var d = entry.draft, key = aiDraftKey(d), duplicate = d.title && d.date && picked.has(key);
       entry.check.disabled = !d.title || !d.date || d.groupIssue || !!duplicate;
-      if(entry.check.disabled) entry.check.checked = false;
+      entry.check.checked = entry.wanted && !entry.check.disabled;
       if(entry.check.checked){ picked.add(key); n++; }
       entry.meta.replaceChildren.apply(entry.meta, aiDraftMeta(d, duplicate));
     });
@@ -10401,47 +10605,31 @@ function aiRenderDrafts(drafts){
     check.type = "checkbox";
     check.checked = !draft.warnings.length;
     checkLabel.append(check, aiEl("span", "", "选中这条"));
-    var title = aiEl("input"), dateField = aiEl("input"), timeField = aiEl("input");
+    var title = aiEl("input"), timeField = aiEl("input");
     title.type = "text"; title.value = draft.title; title.maxLength = 240;
-    dateField.type = "date"; dateField.value = draft.date; dateField.min = "1900-01-01"; dateField.max = "2199-12-31";
     timeField.type = "time"; timeField.value = draft.time;
     var fields = aiEl("div", "ai-draft-fields"), meta = aiEl("p", "ai-meta ai-draft-meta");
-    [[title, "事件名称"], [dateField, "日期"], [timeField, "时刻（可选）"]].forEach(function(pair){
+    [[title, "事件名称"], [timeField, "时刻（可选）"]].forEach(function(pair){
       var label = aiEl("label", "", pair[1]);
       label.append(pair[0]); fields.append(label);
       pair[0].addEventListener("keydown", function(e){ if(e.key === "Enter" && !e.isComposing) e.preventDefault(); });
       pair[0].addEventListener("input", function(){
         draft.title = title.value.trim();
-        draft.date = dateField.validity.valid ? dateField.value : "";
         draft.time = timeField.value;
         selectedKeys();
       });
     });
-    entries.push({draft:draft, check:check, meta:meta});
-    check.addEventListener("change", selectedKeys);
-    card.append(checkLabel, fields, meta);
-    if(draft.groupIssue){
-      var groupLabel = aiEl("label", "", "找不到原文指定的分组");
-      var choices = [null, ""].concat(allGroups());
-      var picker = aiEl("select");
-      choices.forEach(function(group, index){
-        var option = aiEl("option", "", group === null ? "请选择分组" : group || "不分组");
-        option.value = String(index);
-        picker.append(option);
-      });
-      picker.addEventListener("change", function(){
-        var group = choices[Number(picker.value)];
-        draft.group = group || "";
-        draft.groupIssue = group === null;
-        selectedKeys();
-      });
-      groupLabel.append(picker);
-      card.append(groupLabel);
-    }
-    if(draft.note) card.append(aiEl("p", "ai-meta", "备注 " + draft.note));
+    const entry = {draft,check,meta,wanted:check.checked};
+    entries.push(entry);
+    check.addEventListener("change",()=>{
+      entry.wanted = check.checked;
+      selectedKeys();
+    });
+    card.append(checkLabel, fields, meta, aiDraftControls(draft,selectedKeys));
     if(draft.warnings.length) card.append(aiEl("p", "ai-meta", "原文识别：" + draft.warnings.join("、")));
     card.append(aiEl("p", "ai-source", draft.source));
     aiTurn.widgets.append(card);
+    fitTextarea(card.querySelector("textarea"));
   });
   aiTurn.widgets.append(saveMany);
   selectedKeys();

@@ -372,11 +372,13 @@
     const question = /^(?:(?:还(?:有|剩)|剩余|已过)\s*)?(?:几|多少)(?:个)?(?:天|日|周|星期)(?:到期|过期|截止)?$/;
     const durationAsked = question.test(norm(durationText));
     const rangeAsked = question.test(norm(rangeText)) || /^(?:什么时候|啥时候|何时|几时|哪(?:一)?天)$/.test(norm(rangeText));
-    const answer = q.answer === "remaining" || q.state === "due" && (durationAsked || rangeAsked) ? "remaining" : "";
+    const detail = namedQuestion(input, terms);
+    const remaining = q.answer === "remaining" || q.state === "due" && (durationAsked || rangeAsked);
+    const answer = detail === "latest" ? detail : remaining ? "remaining" : detail;
     if(answer && !terms.length && !groupText) return null;
     if(answer && durationAsked) durationText = "";
     if(answer && rangeAsked) rangeText = "";
-    const state = Object.hasOwn(stateLabels, q.state) ? q.state : answer ? "due" : "";
+    const state = Object.hasOwn(stateLabels, q.state) ? q.state : answer === "remaining" ? "due" : "";
     if(state && !(state === "due" && answer) && !stateEvidence[state].test(input)) return null;
     if(/已过期|已经过期|逾期/.test(input) && state !== "overdue") return null;
     if(/正数|已累计/.test(input) && state !== "up") return null;
@@ -414,6 +416,62 @@
     if(terms.length) labels.push(terms.join("、"));
     if(pinned) labels.push("已置顶");
     return {scope, state, dates, duration, group, terms, pinned, answer, summary:labels.join(" · ") || "全部未归档日程"};
+  }
+  function namedQuestion(input, terms){
+    if(!terms.length || /(?:哪些|哪几|分别|各自|多久一次|相隔|相差|相比|对比|间隔|下一次|下回|下次)/.test(input)) return "";
+    if(/(?:上次|上回|最近一次|上一回|上一趟)/.test(input) &&
+       /什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|多久|多少天|几天|周几|星期几/.test(input)) return "latest";
+    if(/(?:什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|周几|星期几|礼拜几|几点|什么日期|具体时间)/.test(input)) return "date";
+    if(/(?:多久|过了多少天|过去了多少天|过去多久|已经多少天|已经几天)/.test(input) && !/还有|还剩|到期|截止/.test(input)) return "date";
+    return "";
+  }
+  const changeEvidence = {
+    delete: /删(?:除|掉|了|去)|移除|抹掉/,
+    archive: /归档|收进档案/,
+    restore: /取消归档|移出归档|从归档.*(?:移回|恢复)|移回主页|还原到主页|恢复到主页|解除归档/,
+    pin: /置顶|放到最上面|移到最上面|放到顶部/,
+    unpin: /取消置顶|解除置顶|去掉置顶|撤下置顶/,
+    date: /改|调|推迟|延后|提前|挪|移到|换/,
+    time: /时刻|时间|几点|改到|调到|设为|设成/,
+    title: /改|重命名|换名|更名|叫作|叫做/,
+    group: /分组|组|归类/,
+    note: /备注|附注/,
+    color: /色/
+  };
+  function change(operation, source){
+    const action = operation?.action;
+    if(!Object.hasOwn(changeEvidence,action)) return null;
+    const terms = Array.isArray(operation.terms) ? operation.terms : [];
+    const target = clean(operation.targetText,120);
+    const value = clean(operation.value,500);
+    if(terms.length > 8 || terms.some(term=>typeof term !== "string" || !term.trim() || !source.includes(term) || term.length > 50) ||
+       target && (!source.includes(target) || terms.some(term=>!target.includes(term))) ||
+       value && !source.includes(value)) return null;
+    // Read the command outside the quoted replacement, which can itself contain action words.
+    const command = value ? source.slice(0,source.lastIndexOf(value)) + source.slice(source.lastIndexOf(value)+value.length) : source;
+    if(!changeEvidence[action].test(command) && !(action === "color" && /换成|改成|设成|设为|换个|改个/.test(command) && /色$/.test(value))) return null;
+    if(/(?:别|不要|不用|无需|请勿|不必|不想|先不|能不能不|可以不|如果|假如|要是|之前|撤销删除|撤回删除)/.test(command)) return null;
+    if(/(?:怎么|如何|会不会|能否恢复).*(?:删除|删掉|归档|置顶)|(?:删除|删掉|归档|置顶).*(?:会怎样|了怎么办|过吗|了吗)|全部|一并|全都|批量|所有|好几(?:个|张)|[两三四五六七八九十\d]+(?:张|条)/.test(command)) return null;
+    const noteOnly = action === "note" && /(?:删除|删掉|清除|清空|去掉|移除).{0,2}(?:备注|附注)|(?:备注|附注).{0,2}(?:删除|删掉|清除|清空|去掉|移除)/.test(command);
+    const removing = changeEvidence.delete.test(command) && !noteOnly;
+    if(removing !== (action === "delete") || changeEvidence.restore.test(command) !== (action === "restore") ||
+       changeEvidence.unpin.test(command) !== (action === "unpin")) return null;
+    if(/(?:同时|顺便|然后|并且|再把|(?:并|再)(?:改|删|归档|置顶))/.test(command)) return null;
+    const names = [...new Set(terms)].filter(term=>!/^(?:我的?|那|这|刚才|上一|一|个|张|条|日程|卡片|事项|事件|会员|订阅|分组|档案|一下)+$/.test(norm(term)));
+    const demonstrative = /(?:这|那|刚才的?|上一)(?:个|张|条|一张|一条)(?:卡片|日程|事项|事件)?|(?:刚才|上一张)(?:那张|那条|的卡片|的日程)/;
+    const pronoun = target ? demonstrative.test(target) : demonstrative.test(command);
+    const implicitDate = !target && action === "date" && /^(?:请|帮我|把它|给我)?(?:改|调|挪|移|换)(?:到|成|为|至)[吧呢吗啊？?。！!]*$/.test(norm(command));
+    const reference = !names.length && (pronoun || implicitDate);
+    if(!names.length && !reference) return null;
+    if(target && names.length){
+      const subject = norm(target).replace(/^(?:我的|我这张|我那张)/,"").replace(/(?:的)?(?:日程卡片|卡片|日程|事项|事件)$/,"");
+      if(!subject || !norm(names.join("")).includes(subject)) names.splice(0,names.length,subject || target);
+    }
+    if(["date","time","title","group","note","color"].includes(action) && !value &&
+       !(action === "group" && /不分组|移出(?:这个|该|原)?分组|取消分组/.test(command)) &&
+       !(action === "time" && /清空|清除|取消|去掉/.test(command)) &&
+       !(action === "note" && /清空|清除|删掉|删除|去掉|移除/.test(command))) return null;
+    return {action, names, reference, value, archived:/已归档|归档区|归档的/.test(command)};
   }
   function intent(data, input){
     const requested = data?.intent;
@@ -508,5 +566,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent, birthdayOwner, namedMatches, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, drafts, query, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
 });
