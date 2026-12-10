@@ -466,6 +466,9 @@ test("the API supports one explicit repair request and signals blank model outpu
   t.mock.method(globalThis,"fetch",async (url, options)=>{
     const payload = JSON.parse(options.body);
     requests.push({url,payload});
+    if(payload.messages.at(-1).content === "未来七天有哪些日程"){
+      return Response.json({choices:[{message:{content:JSON.stringify({searchNames:["候选名称"]})}}]});
+    }
     const user = JSON.parse(payload.messages.at(-1).content);
     const content = user.issue ? JSON.stringify({intent:"query",query:{windowText:"未来七天"}}) : "  ";
     return Response.json({choices:[{finish_reason:"stop",message:{content}}]});
@@ -486,9 +489,30 @@ test("the API supports one explicit repair request and signals blank model outpu
   assert.equal(secondStatus,200);
   assert.equal(second.query.windowText,"未来七天");
   assert.equal((await call("repair","forged"))[0],400);
-  assert.equal(requests.length,2);
+  assert.deepEqual(await call("names"),[200,{searchNames:["候选名称"]}]);
+  assert.equal(requests[2].payload.messages.length,2);
+  assert.deepEqual(requests[2].payload.messages[1],{role:"user",content:"未来七天有哪些日程"});
+  assert.equal(requests.length,3);
   assert.match(requests[1].payload.messages[0].content,/上一次解释未通过/);
   assert.deepEqual(JSON.parse(requests[1].payload.messages.at(-1).content),{
     text:"未来七天有哪些日程",context:["id"],issue:ai.repairReasons.intent
   });
+});
+
+test("read-only name resolution grounds phrases and alternate names in actual cards", () => {
+  const query = "还有几天考四级";
+  const exam = {title:"大学英语四级考试"};
+  const meeting = {title:"季度预算评审"};
+  const cet = {title:"CET-4"};
+  const all = [exam,meeting,cet];
+  const matches = (event,terms)=>terms.every(term=>event.title.includes(term));
+  assert.deepEqual(ai.namedMatches(all,query,["考四级"],matches),[]);
+  const find = (text,terms,alternatives=[],events=all)=>ai.readNameCandidates(events,text,terms,alternatives);
+  assert.deepEqual(find(query,["考四级"]),[exam]);
+  assert.deepEqual(find(query,["考四级"],["英语考试"],[{title:"大学英语六级考试"}]),[]);
+  assert.deepEqual(find(query,["考四级"],["CET4"]),[exam,cet]);
+  assert.deepEqual(find("参加预算评审还有多久",["参加预算评审"]),[meeting]);
+  assert.deepEqual(find("牙医复诊是哪天",["牙医复诊"],["口腔复查"],[{title:"口腔复查"}]),[{title:"口腔复查"}]);
+  assert.deepEqual(find("还有几天考四级",["考四级"],[],[{title:"数学期末"}]),[]);
+  assert.deepEqual(find("妈妈生日哪天",["妈妈生日"],["生日"],[{title:"爸爸生日"}]),[]);
 });

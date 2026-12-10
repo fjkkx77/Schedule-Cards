@@ -755,6 +755,7 @@
     if(!terms.length || /(?:哪些|哪几|分别|各自|多久一次|相隔|相差|相比|对比|间隔|下一次|下回|下次)/.test(input)) return "";
     if(/(?:上次|上回|最近一次|上一回|上一趟)/.test(input) &&
        /什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|多久|多少天|几天|周几|星期几/.test(input)) return "latest";
+    if(/(?:还(?:有|剩)|剩下).*?(?:几|多少)天/.test(input)) return "remaining";
     if(/(?:什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|周几|星期几|礼拜几|几点|什么日期|具体时间)/.test(input)) return "date";
     if(/(?:多久|过了多少天|过去了多少天|过去多久|已经多少天|已经几天)/.test(input) && !/还有|还剩|到期|截止/.test(input)) return "date";
     return "";
@@ -858,6 +859,31 @@
     });
     return exact.length ? exact : list;
   }
+  // Read-only retrieval. Reformulations can suggest a real title, never create a fact or authorize a change.
+  function readNameCandidates(events,input,terms,alternatives){
+    if(birthdayOwner(input)) return [];
+    const key = word=>norm(word).replace(/[\p{P}\p{Z}\p{S}]/gu,"");
+    const names = (Array.isArray(alternatives) ? alternatives : []).slice(0,8)
+      .filter(word=>typeof word === "string" && word.length <= 80).map(key).filter(word=>word.length >= 2);
+    const phrases = terms.map(key).filter(Boolean);
+    const numbers = text=>(text.match(/[0-9零〇一二两三四五六七八九十百千]+/g) || [])
+      .map(value=>Number.isFinite(integer(value)) ? String(integer(value)) : value);
+    const required = phrases.flatMap(numbers);
+    function overlaps(title,phrase){
+      if(phrase.length >= 2 && title.includes(phrase)) return true;
+      // Use adjacent Han characters, so a verb or a particle need not occur in the title.
+      const pairs = Array.from(phrase.matchAll(/(?=(\p{Script=Han}{2}))/gu),m=>m[1]);
+      if(!pairs.length || !/^\p{Script=Han}+$/u.test(phrase)) return false;
+      return pairs.filter(pair=>title.includes(pair)).length * 2 >= pairs.length;
+    }
+    return events.filter(event=>{
+      const title = key(event.title);
+      const digits = numbers(title);
+      if(digits.length && required.some(number=>!digits.includes(number))) return false;
+      return title && (names.some(name=>title.includes(name)) ||
+        phrases.length && phrases.every(phrase=>overlaps(title,phrase)));
+    });
+  }
   async function streamAnswer(body, onText){
     if(!body) throw new Error("没有收到回复。");
     const reader = body.getReader(), decoder = new TextDecoder();
@@ -900,5 +926,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, readNameCandidates, streamAnswer};
 });
