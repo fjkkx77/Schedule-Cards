@@ -403,6 +403,43 @@ test("query follow-ups retain time, keywords and status, and can change an expli
   assert.equal(ai.followQuery("下周呢",today,["个人"],seventh).intent,"clarify");
 });
 
+test("a request to view results distinguishes the last result from a newly named subject", () => {
+  assert.deepEqual(ai.filterView("在筛选界面给我看"),{subject:""});
+  assert.deepEqual(ai.filterView("把刚才的结果放到筛选页"),{subject:""});
+  assert.deepEqual(ai.filterView("请在筛选页里让我看看上一轮的卡片"),{subject:""});
+  assert.deepEqual(ai.filterView("我的会员订阅在筛选界面给我看"),{subject:"我的会员订阅"});
+  assert.deepEqual(ai.filterView("把未置顶的会员订阅放到筛选页"),{subject:"未置顶的会员订阅"});
+  assert.equal(ai.filterView("把标题改成在筛选页给我看"),null);
+  assert.equal(ai.filterView("会员订阅先别在筛选页给我看"),null);
+});
+
+test("the subscription checklist and named category searches use the same scope and matching rule", () => {
+  const command = "我的会员订阅在筛选界面给我看";
+  const model = ai.query({query:{terms:["会员订阅"]}},command,today,[]);
+  const subject = ai.filterView(command).subject;
+  const local = ai.localQuery(subject,today,[],true).plan;
+  for(const plan of [ai.subscriptionPlan(),model,local]){
+    assert.equal(plan.scope,"active");
+    assert.equal(plan.category,"subscription");
+    assert.deepEqual(plan.terms,[]);
+  }
+  assert.equal(ai.localQuery("会员",today,[]),null);
+  assert.equal(ai.localQuery("会员",today,[],true).plan.category,"subscription");
+  assert.equal(ai.localQuery("含归档的会员和订阅",today,[],true).plan.scope,"all");
+  assert.equal(ai.localQuery("整理一下我的会员订阅",today,[]),null);
+  const named = "把优酷会员放到筛选页";
+  const exact = ai.query({query:{terms:["优酷会员"]}},named,today,[]);
+  assert.equal(exact.category,"");
+  assert.deepEqual(exact.terms,["优酷会员"]);
+  assert.equal(ai.isSubscription({title:"优酷会员"}),true);
+  assert.equal(ai.isSubscription({title:"静态服务",note:"手动续费"}),true);
+  assert.equal(ai.isSubscription({title:"某软件",group:"订阅"}),true);
+  assert.equal(ai.isSubscription({title:"独立工作事项"}),false);
+  const continued = ai.followQuery("含归档呢",today,[],{intent:"query",plan:ai.subscriptionPlan()});
+  assert.equal(continued.plan.scope,"all");
+  assert.equal(continued.plan.category,"subscription");
+});
+
 test("semantic filter evidence is accepted only when it was present in the user input", () => {
   const source = "眼看就作废的服务有哪些";
   const plan = ai.query({query:{state:"due",stateText:"眼看就作废",terms:["服务"]}},source,today,[]);

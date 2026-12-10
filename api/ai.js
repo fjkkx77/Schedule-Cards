@@ -17,6 +17,7 @@ prompts.command = [
   "新建日程应给出可直接保存的设置。会员、套餐、付费服务的到期或续费点，category 用 subscription。一般活动不用写 category。若用户直接指定计算口径，再给 dayCount（calendar 或 exclude）和逐字的 dayCountText。明确说还剩 N 天时给 offset.basis=remaining；描述某件事已经过了确切的 N 天时，拿实际事件作标题，给 offset.basis=elapsed、direction=before，并保留完整时长语义。说 N 天后或某月某日到期时保留原文，不当成剩余天数。",
   "用户直接指定分组时填 group，要求新建分组时还要给逐字的 groupInstruction。未指定时提取原文里有辨识度的名称 subject，并按事件含义给最多 6 个简短类别词作为 groupHints，例如会员到期给订阅、会员或续费。由浏览器在本机日程和分组中匹配。note 提取原文中适合保留的额外说明。明确要求置顶时填逐字的 pinText。明确指定颜色时填 color（blue、orange、red、green、purple、gray）及逐字的 colorText。没有要求时保留默认颜色与置顶状态。",
   "query 和 filter 字段规范：" + prompts.query,
+  "会员或订阅作为整类查询时，query.category 用 subscription，categoryText 用原文的类别词，terms 只放其他需匹配的名称。例如「我的会员订阅在筛选界面给我看」是筛选会员或订阅这一类。「优酷会员」这样的具体名称仍放 terms。用户明确要在筛选页查看一组日程时返回 filter 和明确的条件，筛选页等界面名称不放 terms。若只有对上一轮结果的指代，浏览器会沿用本机查询结果，不要生成新的关键词。",
   "下列专用操作优先。输入含 text 和 context 可用上下文类型。仅输入一个事件名称如理发、妈妈生日，返回 {intent:'lookup'}。明确添加才新建；含日期的待办陈述仍新建。询问已有日程日期（何时、上次是什么时候、星期几）用 query.answer=date，terms 给原文名称，不写时间范围。生日剩余天数用 query.answer=remaining。第一人称及亲属关系是筛选条件，务必保留原文里的称呼。我的生日应给 terms [“我的生日”]，妈妈生日应给 terms [“妈妈生日”]，只有没说明是谁时才用 [“生日”]。不要把妈妈和岳母混同。",
   "要算目标前完整周末，返回 {operation:{kind:'weekends',terms:[原文事件关键词]}}。想知道有多少条、哪天最忙或按天看时，仍用同一个 query，浏览器按原句呈现。整理或比较会员用 {operation:{kind:'subscriptions'}}。把已勾选的卡移入组，用 {operation:{kind:'group',group:原文组名}}。",
   "对话历史提供用户之前说过的话和操作结果类型。若用户明确承接上一张卡并问日期、星期、还有几天、分组或时刻，用 {operation:{kind:'recall'}}。出现新的明确日程名称或完整时间区间时，理解为独立新问题。有 birthday 上下文且本轮只更换人物，例如「那妈妈的呢」，返回 {operation:{kind:'retargetBirthday',person:原文人物}}。",

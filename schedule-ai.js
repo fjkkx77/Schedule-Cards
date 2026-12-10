@@ -459,6 +459,31 @@
     const unpinned = /未置顶|不置顶|没(?:有)?置顶/.test(input);
     return {scope:sourceScope(input),state,unpinned,pinned:!unpinned && /置顶/.test(input)};
   }
+  const subscriptionWords = /会员(?:(?:和|与|及|或|、)?订阅|服务|续费)?|订阅(?:会员|服务|续费)?|续费/;
+  const subscriptionLabel = new RegExp("^(?:" + subscriptionWords.source + ")(?:的)?(?:日程|事项|卡片|记录)?$");
+  function subscriptionPlan(){
+    const plan = {scope:"active",category:"subscription",terms:[],duration:null,presentation:"list"};
+    return {...plan,summary:querySummary(plan)};
+  }
+  function isSubscription(event){
+    return /订阅|会员|续费/.test([event.title,event.note,event.group].join(" "));
+  }
+  function filterView(input){
+    const text = norm(input).replace(/[。！？!?]+$/g,"")
+      .replace(/^(?:请|麻烦你?|帮我|能不能|能否|可以|给我|我想)+/,"");
+    if(/^(?:删除|删掉|修改|编辑|改名|新建|新增|添加|记录)/.test(text)) return null;
+    const target = /(?:在|到|去|进(?:入)?|打开|切(?:换)?到|放(?:到|在|进)|用)(?:筛选结果页(?:面)?|筛选(?:界面|页面|页|视图)|筛选里)/.exec(text);
+    if(!target || /(?:先别|别|不用|无需|不要|不必)$/.test(text.slice(0,target.index))) return null;
+    const before = text.slice(0,target.index).replace(/^把/,"");
+    const after = text.slice(target.index+target[0].length);
+    if(/(?:删掉|删除|改成|改为|新建|添加|移入|移动到)$/.test(before) ||
+       /^(?:里|中)?(?:删掉|删除|修改|新建|添加|置顶|归档(?!区|的))/.test(after)) return null;
+    const action = /^(?:里|中)?(?:给我|让我|帮我)?(?:看(?:看|一下)?|查看|打开|显示|展示|列出|呈现|浏览)?/;
+    const subject = (before.replace(/^(?:查看|看看|看一下|显示|展示|列出)/,"") + after.replace(action,""))
+      .replace(/[吧呢吗啊]+$/,"");
+    const reference = /^(?:(?:这些|那些|刚才(?:的)?|刚查到的|上(?:一)?轮(?:的)?|上一条(?:回复)?(?:的)?|上面(?:的)?|当前(?:的)?|这次(?:的)?)(?:查到的)?(?:结果|列表|日程|卡片|事项)?|结果|列表)?$/;
+    return {subject:reference.test(subject) ? "" : subject};
+  }
   const filterRequest = /^(?:(?:请|帮我|麻烦|给我)+)?(?:筛选|过滤|只看|仅看|只显示|仅显示)/;
   const countQuestion = /(?:有|共|总共|一共|是)(?:多少|几)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|一共(?:多少|几)/;
   const groupPlace = "(?:里面|里边|之中|当中|里|中|内|下)";
@@ -559,7 +584,8 @@
       catch(error){ if(error instanceof InterpretationError && error.code !== "evidence") return null; throw error; }
     }
     const q = data?.query;
-    const groupRef = queryGroup(input,groups);
+    const subject = filterView(input)?.subject || input;
+    const groupRef = queryGroup(subject,groups);
     if(groupRef.message) throw new InterpretationError("filters",groupRef.message);
     const conditions = groupRef.rest;
     if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(conditions)){
@@ -603,6 +629,11 @@
       if([stateText,scopeWord,pinText].some(text=>text && norm(text) === t)) return false;
       return !groupText || t !== norm(groupText);
     });
+    const categoryText = get(q.categoryText,60,conditions);
+    const category = subscriptionLabel.test(norm(subject).replace(/^(?:我的|所有|全部)+/,"")) ||
+      q.category === "subscription" && subscriptionLabel.test(norm(categoryText)) ||
+      terms.some(term=>subscriptionLabel.test(norm(term)) && !/叫|名称|标题/.test(conditions)) ? "subscription" : "";
+    if(category) terms = terms.filter(term=>!subscriptionLabel.test(norm(term)));
     // Named questions can ask for a number without using it as a filter.
     const detail = namedQuestion(conditions,terms);
     const remaining = q.answer === "remaining" || state === "due" && [durationText,rangeText,windowText].some(asksTime);
@@ -612,8 +643,8 @@
       answer = "";
     }
     const finalState = state || (answer === "remaining" ? "due" : "");
-    const all = /全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(input));
-    if(!finalState && !window.text && !group && !terms.length && !pinned && !unpinned && scope === "active" && !all){
+    const all = /全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(subject));
+    if(!finalState && !window.text && !group && !category && !terms.length && !pinned && !unpinned && scope === "active" && !all){
       throw new InterpretationError("filters","你想查哪段时间、哪个分组，或哪条日程？");
     }
     const presentationText = get(q.presentationText,70,conditions);
@@ -625,36 +656,42 @@
       throw new InterpretationError("window","你想看哪段时间的安排？");
     }
     const plan = {scope,state:finalState,dates:window.dates,duration:window.duration,windowText:window.text,
-      group,terms,pinned,unpinned,answer,presentation};
+      group,category,terms,pinned,unpinned,answer,presentation};
     return {...plan,summary:querySummary(plan)};
   }
-  function querySummary({scope,state,dates,duration,windowText,group,terms,pinned,unpinned}){
+  function querySummary({scope,state,dates,duration,windowText,group,category,terms,pinned,unpinned,resultLabel}){
     const labels = [];
     const stateLabels = {due:"倒数到期",up:"正数",overdue:"已过期"};
-    if(scope !== "active") labels.push(scope === "archived" ? "归档区" : "含归档");
+    if(resultLabel) labels.push(resultLabel);
+    if(scope === "archived" || scope === "all") labels.push(scope === "archived" ? "归档区" : "含归档");
     if(state) labels.push(stateLabels[state] + (duration === null ? "" : " · " + windowText));
     if(dates) labels.push(dates[0] === dates[1] ? dates[0] : dates.join(" 至 "));
     if(group) labels.push("分组 " + group);
+    if(category === "subscription") labels.push("会员或订阅");
     if(terms.length) labels.push(terms.join("、"));
     if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
     return labels.join(" · ") || "全部未归档日程";
   }
-  function localQuery(input, base, groups){
+  function localQuery(input, base, groups, inFilter = false){
     if(input.length > 300) return null;
     const ref = queryGroup(input,groups), times = timeExpressions(ref.rest);
-    const hasGroup = !!(ref.group || ref.message);
+    const category = subscriptionWords.exec(ref.rest)?.[0];
+    const hasSubject = !!(ref.group || ref.message || category);
     const conciseRange = times.length === 1 && relativeWindow.test(times[0]);
-    if((times.length !== 1 && (!hasGroup || times.length > 1)) ||
-       !conciseRange && !countQuestion.test(ref.rest) &&
+    if((times.length !== 1 && (!hasSubject || times.length > 1)) ||
+       !category && !conciseRange && !countQuestion.test(ref.rest) &&
        !/查|看|筛|列|统计|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(ref.rest)) return null;
-    const remainder = (times.length ? ref.rest.replace(times[0],"") : ref.rest)
+    const subject = times.length ? ref.rest.replace(times[0],"") : ref.rest;
+    const remainder = (category ? subject.replace(category,"") : subject)
       .replace(/不(?:含|包括)(?:已)?归档|(?:连同?|含|包括|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|未归档|归档区(?:里面|里边|里|中|内)?|已归档|归档的|未置顶|不置顶|已置顶|置顶/g,"")
       .replace(/已经过期|已过期|逾期|已到期|倒数|到期|截止|正数|已累计|累计/g,"")
       .replace(/(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
       .replace(/日程|安排|事项|卡片|事件/g,"");
     if(!/^(?:帮我|请问|请|想看|我想知道|给我|查|查看|看看|看|一下|列出|显示|找|统计|数|筛选|过滤|只|仅|在|从|我的|是|的|有|全部|所有|共|吧|呢|吗|啊|[？?。！!，,()])*$/.test(remainder)) return null;
     if(ref.message) return {intent:"clarify",message:ref.message};
-    const plan = query({query:{}},input,base,groups);
+    if(!inFilter && category && norm(input) === category) return null;
+    const fields = category ? {category:"subscription",categoryText:category} : {};
+    const plan = query({query:fields},input,base,groups);
     return plan ? {intent:filterRequest.test(norm(input)) ? "filter" : "query",plan} : null;
   }
   const queryFollowLead = /^(?:那(?:么)?(?:就)?(?:再看(?:看|一下)?|换(?:成|到)|改查)?|再看(?:看|一下)?|换(?:成|到)|改查)/;
@@ -863,5 +900,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, streamAnswer};
 });
