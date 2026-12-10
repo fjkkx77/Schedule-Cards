@@ -447,7 +447,8 @@
   }
   const excludeArchive = /未归档|不含(?:已)?归档|不包括(?:已)?归档/;
   const includeArchive = /(?:含|包括|连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|所有范围/;
-  const onlyArchive = /归档区|已归档|归档的/;
+  const onlyArchive = /归档(?:区|里面|里边|里|中|内|的)|已归档/;
+  const archiveLocationStart = /^归档(?:区|里面|里边|里|中|内)(?!时间|日期)/;
   function sourceScope(input){
     if(excludeArchive.test(input)) return "active";
     if(includeArchive.test(input)) return "all";
@@ -627,6 +628,7 @@
       if(generic.test(t) && !/叫|名称|标题/.test(input)) return false;
       if(window.text && (window.text.includes(t) || t.startsWith(window.text) && generic.test(t.slice(window.text.length)))) return false;
       if([stateText,scopeWord,pinText].some(text=>text && norm(text) === t)) return false;
+      if(scope !== "active" && /^(?:归档(?:区|里面|里边|里|中|内|的)?|已归档)$/.test(t) && !/叫|名称|标题/.test(conditions)) return false;
       return !groupText || t !== norm(groupText);
     });
     const categoryText = get(q.categoryText,60,conditions);
@@ -697,6 +699,32 @@
   const queryFollowLead = /^(?:那(?:么)?(?:就)?(?:再看(?:看|一下)?|换(?:成|到)|改查)?|再看(?:看|一下)?|换(?:成|到)|改查)/;
   const archiveFollow = /^(?:不?(?:含|包括)(?:已)?归档|(?:连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|(?:只看)?(?:归档区(?:里面|里边|里|中|内)?|已归档|未归档|归档的))(?:的)?$/;
   const pinFollow = /^(?:只看|仅看)?(?:未|不|没(?:有)?|已)?置顶(?:的)?$/;
+  function withScope(plan,scope){
+    const scoped = {...plan,scope};
+    return {...scoped,summary:querySummary(scoped)};
+  }
+  function scopeQuery(input,previous){
+    if(input.length > 300) return null;
+    const text = norm(input).replace(/[。！？!?]+$/g,"");
+    const body = text.replace(/^(?:那(?:么)?|请问|请|麻烦(?:你)?|帮我|给我|我想|能不能|可不可以|再|也)+/,"");
+    const bareScope = body.replace(/[吧呢啊]+$/,"");
+    if(archiveFollow.test(bareScope) && (previous || bareScope !== "已归档")){
+      return {intent:"query",plan:withScope(previous?.matchPlan || previous?.plan || {terms:[],presentation:"list"}, sourceScope(bareScope))};
+    }
+    // A destination supplies scope. The remaining words must describe a read, not a mutation or another subject.
+    const read = /^(?:去|到|在|从)?(?:看一看|看一下|看看|查看一下|查看|看|查找|查一下|查|浏览|只看|列出|打开)?(?:去|到|在|从)?(归档(?:区(?:里面|里边|里|中|内)?|里面|里边|里|中|内)?|已归档的?)(.*)$/.exec(body);
+    if(!read) return null;
+    const [,place,tail] = read;
+    if(place === "归档" && body === "归档") return null;
+    const exists = /^(?:也|还|到底)?(?:没有|有没有|有吗|有么)(?:吗|么|呢|啊)?$/.test(tail);
+    const lookThere = /^(?:看一看|看一下|看看|查看一下|查看|查一下|查|看)(?:吧|呢|啊|吗)?$/.test(tail);
+    const list = /^(?:的)?(?:(?:全部|所有|有(?:哪些|什么|啥))?(?:日程|卡片|记录|事项))?(?:吧|呢|啊|吗)?$/.test(tail);
+    if(!exists && !lookThere && !list) return null;
+    const carriesSubject = exists || lookThere || /呢$/.test(tail) ||
+      /^(?:去|到|在|从)/.test(body) && /^(?:吧|啊|吗)?$/.test(tail);
+    const plan = carriesSubject && (previous?.matchPlan || previous?.plan) || {terms:[],presentation:"list"};
+    return {intent:"query",plan:withScope(plan,"archived")};
+  }
   function followQuery(input, base, groups, previous){
     if(!previous || input.length > 300) return null;
     const text = norm(input).replace(/[?!。！？]+$/g,"");
@@ -706,7 +734,7 @@
     const ref = queryGroup(subject,groups,true);
     if(ref.message) return {intent:"clarify",message:ref.message};
     const rest = ref.rest.replace(/的$/,"");
-    const plan = {...previous.plan};
+    const plan = {...(previous.matchPlan || previous.plan)};
     if(ref.group) plan.group = ref.group;
 
     if(archiveFollow.test(ref.rest)) plan.scope = sourceScope(ref.rest);
@@ -745,7 +773,7 @@
     if(local) return local.intent;
     if(data?.operation) return operationKinds.includes(data.operation.kind) ? data.operation.kind : "";
     const text = norm(input).replace(/^(?:请|帮我|给我|麻烦你?)+/,"");
-    const directChange = /^(?:删除|删掉|移除|修改|更改|重命名|归档|置顶|取消置顶)/.test(text) && !/^归档区/.test(text) ||
+    const directChange = /^(?:删除|删掉|移除|修改|更改|重命名|归档|置顶|取消置顶)/.test(text) && !archiveLocationStart.test(text) ||
       /^把.+(?:删了|删掉|删除|归档|移回主页|置顶|改(?:到|成|为)|移(?:进|到)|换成)/.test(text);
     if(directChange) return "";
     if(data?.intent === "lookup") return "lookup";
@@ -811,7 +839,7 @@
   function intent(data, input){
     const requested = data?.intent;
     const command = norm(input).replace(/^(?:请|帮我|麻烦|给我|我想|能否|可以)+/, "");
-    if(/^(?:删除|删掉|修改|更改|编辑|取消|归档)/.test(command) && !/^归档区/.test(command)) return "";
+    if(/^(?:删除|删掉|修改|更改|编辑|取消|归档)/.test(command) && !archiveLocationStart.test(command)) return "";
     if(/^(?:筛选|过滤|只看|仅看|仅显示|只显示)/.test(command)){
       return requested === "filter" || requested === "query" ? "filter" : "";
     }
@@ -926,5 +954,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, readNameCandidates, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, readNameCandidates, streamAnswer};
 });

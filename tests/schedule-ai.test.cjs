@@ -403,6 +403,36 @@ test("query follow-ups retain time, keywords and status, and can change an expli
   assert.equal(ai.followQuery("下周呢",today,["个人"],seventh).intent,"clarify");
 });
 
+test("archive scope reruns saved criteria and leaves the historical result IDs intact", () => {
+  const snapshot = {ids:new Set(["active"]),terms:[],scope:"active"};
+  const criteria = {terms:["健康度"],scope:"active",group:"数据记录",dates:["2026-11-01","2026-12-09"],presentation:"list"};
+  const previous = {intent:"query",plan:snapshot,matchPlan:criteria};
+  for(const input of ["归档里没有吗","去归档里面看看","那归档区呢","归档中还有吗","麻烦到归档区查一下"]){
+    const {plan} = ai.scopeQuery(input,previous);
+    assert.deepEqual(plan.terms,criteria.terms,input);
+    assert.equal(plan.scope,"archived",input);
+    assert.equal(plan.group,criteria.group,input);
+    assert.deepEqual(plan.dates,criteria.dates,input);
+    assert.equal(plan.ids,undefined,input);
+  }
+  for(const input of ["查看归档","我想查看归档","列出归档区的日程"]){
+    const {plan} = ai.scopeQuery(input,previous);
+    assert.equal(plan.scope,"archived",input);
+    assert.deepEqual(plan.terms,[],input);
+  }
+  for(const input of ["归档","归档健康度","把这张卡片归档","归档里面这个月还有哪些日程","从归档里恢复健康度"]){
+    assert.equal(ai.scopeQuery(input,previous),null,input);
+  }
+  const source = "归档里面的健康度有哪些";
+  const command = {intent:"query",query:{scope:"archived",terms:["归档","健康度"]}};
+  assert.equal(ai.commandRoute(command,source),"query");
+  const query = ai.query(command,source,today,[]);
+  assert.equal(query.scope,"archived");
+  assert.deepEqual(query.terms,["健康度"]);
+  assert.deepEqual([...snapshot.ids],["active"]);
+  assert.equal(criteria.scope,"active");
+});
+
 test("a request to view results distinguishes the last result from a newly named subject", () => {
   assert.deepEqual(ai.filterView("在筛选界面给我看"),{subject:""});
   assert.deepEqual(ai.filterView("把刚才的结果放到筛选页"),{subject:""});
