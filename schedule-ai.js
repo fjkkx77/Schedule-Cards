@@ -940,30 +940,75 @@
     });
     return exact.length ? exact : list;
   }
+  const candidateTitleLimit = 120;
+  const candidateLimit = 32;
+  const titleKey = word => norm(word).replace(/[\p{P}\p{Z}\p{S}]/gu,"");
+  const nameNumbers = text => (text.match(/[0-9零〇一二两三四五六七八九十百千]+/g) || [])
+    .map(value=>Number.isFinite(integer(value)) ? String(integer(value)) : value);
+  const titlePairs = text => Array.from(text.matchAll(/(?=(\p{Script=Han}{2}))/gu), match=>match[1]);
+  function agreesWithNameNumbers(title, required){
+    const digits = nameNumbers(title);
+    return !digits.length || required.every(number=>digits.includes(number));
+  }
   // Read-only retrieval. Reformulations can suggest a real title, never create a fact or authorize a change.
   function readNameCandidates(events,input,terms,alternatives){
     if(birthdayOwner(input)) return [];
-    const key = word=>norm(word).replace(/[\p{P}\p{Z}\p{S}]/gu,"");
     const names = (Array.isArray(alternatives) ? alternatives : []).slice(0,8)
-      .filter(word=>typeof word === "string" && word.length <= 80).map(key).filter(word=>word.length >= 2);
-    const phrases = terms.map(key).filter(Boolean);
-    const numbers = text=>(text.match(/[0-9零〇一二两三四五六七八九十百千]+/g) || [])
-      .map(value=>Number.isFinite(integer(value)) ? String(integer(value)) : value);
-    const required = phrases.flatMap(numbers);
+      .filter(word=>typeof word === "string" && word.length <= 80).map(titleKey).filter(word=>word.length >= 2);
+    const phrases = terms.map(titleKey).filter(Boolean);
+    const required = phrases.flatMap(nameNumbers);
     function overlaps(title,phrase){
       if(phrase.length >= 2 && title.includes(phrase)) return true;
       // Use adjacent Han characters, so a verb or a particle need not occur in the title.
-      const pairs = Array.from(phrase.matchAll(/(?=(\p{Script=Han}{2}))/gu),m=>m[1]);
+      const pairs = titlePairs(phrase);
       if(!pairs.length || !/^\p{Script=Han}+$/u.test(phrase)) return false;
       return pairs.filter(pair=>title.includes(pair)).length * 2 >= pairs.length;
     }
     return events.filter(event=>{
-      const title = key(event.title);
-      const digits = numbers(title);
-      if(digits.length && required.some(number=>!digits.includes(number))) return false;
-      return title && (names.some(name=>title.includes(name)) ||
+      const title = titleKey(event.title);
+      return title && agreesWithNameNumbers(title,required) && (names.some(name=>title.includes(name)) ||
         phrases.length && phrases.every(phrase=>overlaps(title,phrase)));
     });
+  }
+  function selectNameCandidates(events,source,terms,alternatives){
+    const lexical = new Set(readNameCandidates(events,source,terms,alternatives));
+    const clues = [...new Set(terms.flatMap(term=>titlePairs(titleKey(term))))];
+    const required = terms.flatMap(term=>nameNumbers(titleKey(term)));
+    const titles = new Map();
+    const recent = events.slice().sort((a,b)=>(b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    for(const event of recent){
+      const title = clean(event.title,candidateTitleLimit);
+      const key = titleKey(title);
+      if(!key || !agreesWithNameNumbers(key,required)) continue;
+      let entry = titles.get(norm(title));
+      if(!entry){
+        entry = {title,group:event.group || "",score:clues.filter(clue=>key.includes(clue)).length,events:[]};
+        titles.set(norm(title),entry);
+      }
+      entry.events.push(event);
+      if(lexical.has(event)) entry.score = clues.length + 1;
+    }
+    const entries = [...titles.values()];
+    if(entries.length <= candidateLimit) return entries;
+    const picked = new Set(entries.filter(item=>item.score).sort((a,b)=>b.score-a.score).slice(0,candidateLimit / 2));
+    const groups = new Map();
+    for(const entry of entries){
+      if(picked.has(entry)) continue;
+      if(!groups.has(entry.group)) groups.set(entry.group,[]);
+      groups.get(entry.group).push(entry);
+    }
+    // Reserve room across groups for synonyms with no shared characters.
+    for(let row=0;picked.size < candidateLimit;row++){
+      for(const group of groups.values()){
+        if(group[row]) picked.add(group[row]);
+        if(picked.size === candidateLimit) break;
+      }
+    }
+    return [...picked];
+  }
+  function candidateMatchNumbers(matches,count){
+    return Array.isArray(matches) ? [...new Set(matches.filter(number=>Number.isInteger(number) &&
+      number >= 1 && number <= count))] : null;
   }
   async function streamAnswer(body, onText){
     if(!body) throw new Error("没有收到回复。");
@@ -1007,5 +1052,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });

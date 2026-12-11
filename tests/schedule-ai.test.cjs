@@ -579,3 +579,47 @@ test("read-only name resolution grounds phrases and alternate names in actual ca
   assert.deepEqual(find("还有几天考四级",["考四级"],[],[{title:"数学期末"}]),[]);
   assert.deepEqual(find("妈妈生日哪天",["妈妈生日"],["生日"],[{title:"爸爸生日"}]),[]);
 });
+
+test("semantic candidates preserve distinct groups, plausible aliases and duplicate records", () => {
+  const question = "家里网费什么时候该交了";
+  const broadband = {title:"宽带续费",group:"生活",updatedAt:1};
+  const previous = {title:"宽带续费",group:"生活",updatedAt:0};
+  const input = Array.from({length:60},(_,i)=>({title:"网络缴费历史"+i,group:"账单",updatedAt:100+i}));
+  assert.deepEqual(ai.readNameCandidates([broadband],question,["家里网费"],[]),[]);
+  const titles = ai.selectNameCandidates(input.concat(broadband,previous),question,["家里网费"],[]);
+  assert.equal(titles.length,ai.candidateLimit);
+  assert.deepEqual(titles.filter(entry=>entry.title === "宽带续费").map(entry=>entry.events),[[broadband,previous]]);
+  assert.deepEqual(ai.selectNameCandidates([{title:"大学英语六级考试"},{title:"CET-4"}],
+    "还有几天考四级",["四级"],[]).map(entry=>entry.title),["CET-4"]);
+  assert.deepEqual(ai.candidateMatchNumbers([2,2,99,-1,1,"2",1.5],2),[2,1]);
+  assert.equal(ai.candidateMatchNumbers("2",2),null);
+});
+
+test("candidate matching forwards only fresh numbered titles and returns verified numbers", async t => {
+  const handler = require("../api/ai.js");
+  const requests = [];
+  t.mock.method(globalThis,"fetch",async (url, options)=>{
+    requests.push(JSON.parse(options.body));
+    return Response.json({choices:[{message:{content:JSON.stringify({matches:[2,2,70,1],date:"2099-01-01",action:"delete"})}}]});
+  });
+  async function call(titles){
+    const response = new EventEmitter();
+    response.setHeader = ()=>{};
+    response.status = status=>{response.statusCode=status;return response;};
+    response.json = data=>{response.data=data;};
+    await handler({method:"POST",headers:{"content-type":"application/json",authorization:"Bearer sk-synthetic-test"},
+      body:{task:"match",text:"家里网费什么时候该交",titles,history:[{text:"上轮对话"}],note:"私人备注",date:"2028-04-01"}},response);
+    return [response.statusCode,response.data];
+  }
+  assert.deepEqual(await call(["手机账单","宽带续费"]),[200,{matches:[2,1]}]);
+  assert.equal((await call([]))[0],400);
+  assert.equal((await call(Array.from({length:ai.candidateLimit+1},()=> "条目")))[0],400);
+  assert.equal((await call(["超长".repeat(ai.candidateTitleLimit)]))[0],400);
+  assert.equal((await call([{id:"card-real",title:"宽带续费"}]))[0],400);
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].response_format,{type:"json_object"});
+  assert.equal(requests[0].messages.length,2);
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content),{
+    text:"家里网费什么时候该交",candidates:[{number:1,title:"手机账单"},{number:2,title:"宽带续费"}]
+  });
+});

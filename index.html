@@ -1766,6 +1766,9 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-reply-components>.btn,#fvAiActive{margin-top:8px}
 .ai-result-head{margin:8px 0}
 .ai-result-actions{display:flex;justify-content:flex-end;margin-top:6px}
+.ai-candidate-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ai-candidate-setting{display:flex;align-items:center;gap:8px;min-height:44px}
+.ai-candidate-setting input{flex:0 0 auto}
 .ai-create-action{min-height:44px;max-width:100%;padding:6px 10px;border:0;border-radius:10px;
   background:transparent;color:var(--lsw-pin-fg);font:inherit;font-size:14px;font-weight:700;overflow-wrap:anywhere;text-align:start}
 .ai-create-action:focus-visible{outline:2px solid #2f86f6;outline-offset:-2px}
@@ -2206,7 +2209,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
         <button type="button" id="aiSaveKey" class="btn">保存到本机</button>
         <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
       </div>
-      <p class="ai-privacy">DeepSeek 接收对话文字、你选的截图和匿名结果摘要。站内记录的标题、备注和日期由浏览器填入回复。</p>
+      <label class="ai-privacy ai-candidate-setting"><input type="checkbox" id="aiCandidateOptIn" aria-describedby="aiCandidatePrivacy"> 允许用候选标题辅助查找</label>
+      <p class="ai-privacy" id="aiCandidatePrivacy">DeepSeek 接收对话文字、你选的截图和匿名结果摘要。允许后，找不准卡片时还会发送少量候选标题及临时编号。日期、备注和卡片原始编号由浏览器保管。</p>
     </div>
     <p id="aiStatus" class="ai-status" role="status"></p>
   </section>
@@ -2346,7 +2350,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=15"></script>
+<script src="schedule-ai.js?v=16"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9681,11 +9685,16 @@ var aiChat = document.getElementById("aiChat"), aiTurns = document.getElementByI
 var aiWelcome = document.getElementById("aiWelcome"), aiNewChat = document.getElementById("aiNewChat");
 var aiFile = document.getElementById("aiFile"), aiStop = document.getElementById("aiStop");
 var aiKeyBox = document.getElementById("aiKeyBox"), aiKeyInput = document.getElementById("aiKeyInput");
+var aiCandidateOptIn = document.getElementById("aiCandidateOptIn");
 var aiChangeKey = document.getElementById("aiChangeKey"), aiApplied = document.getElementById("fAiApplied");
 var aiFab = document.getElementById("aiFab"), aiPending = null;
 var AI_KEY_STORAGE = "schedule-cards-deepseek-device-v1", aiKey = "";
-try{ aiKey = localStorage.getItem(AI_KEY_STORAGE) || ""; }catch(e){}
-/* 对话留在当前页面。仅发送用户输入、结果类型及数量，真正的日程数据在浏览器内使用。 */
+const AI_CANDIDATE_CONSENT = "schedule-cards-ai-candidate-consent-v1";
+try{
+  aiKey = localStorage.getItem(AI_KEY_STORAGE) || "";
+  aiCandidateOptIn.checked = !!aiKey && localStorage.getItem(AI_CANDIDATE_CONSENT) === "1";
+}catch(e){}
+/* 对话留在当前页面。只有得到许可的候选查找额外发送候选标题。 */
 let assistantState = {}, aiTurn = null, aiHistory = [];
 let aiFilterReturn = null;
 function aiAtBottom(){
@@ -9788,7 +9797,7 @@ function assistantChoose(list, terms, onPick, label, confirmCandidate = false, c
   if(list.length === 1 && !confirmCandidate){ onPick(list[0]); return; }
   const title = label || terms.join("、") || "这条日程";
   const box = assistantBlock(list.length ? "找到 " + list.length + " 张相关卡片。你指的是哪一张？" :
-    "没有找到「" + title + "」。你也可以直接告诉我日期。", list.length ? "choice" : "missing", list.length, context);
+    "没有找到明确对应「" + title + "」的日程。你可以补充卡片名称或分组。", list.length ? "choice" : "missing", list.length, context);
   if(list.length) assistantShowCards(box, list, terms.map(term => term.toLowerCase()), onPick);
   else{
     assistantState = {missing:title};
@@ -10061,21 +10070,92 @@ function assistantFindBirthday(source, events){
 }
 async function aiRelatedCards(events,source,terms,names,controller){
   let cards = ScheduleAI.readNameCandidates(events,source,terms,names);
-  if(events.length && !cards.length && controller && !ScheduleAI.birthdayOwner(source)){
+  const canSearch = controller && events.length && !ScheduleAI.birthdayOwner(source) &&
+    !/精确|逐字|完全相同|(?:标题|名称)(?:里|中)?(?:包含|不含)/.test(source);
+  const candidates = canSearch ? ScheduleAI.selectNameCandidates(events,source,terms,names) : [];
+  const snapshot = new Map(candidates.flatMap(entry=>entry.events.map(event=>[event,[event.title,event.updatedAt]])));
+  const unchanged = event=>{
+    const [title,version] = snapshot.get(event);
+    return event.title === title && event.updatedAt === version;
+  };
+  if(candidates.length && await aiAllowCandidateSearch(candidates.length,controller)){
+    const current = new Set(aiCurrentReadMatches([...snapshot.keys()],controller).filter(unchanged));
+    const activeCandidates = candidates.map(entry=>({
+      title:entry.title,events:entry.events.filter(event=>current.has(event))
+    })).filter(entry=>entry.events.length);
+    if(!activeCandidates.length) return [];
+    aiTurn.status.textContent = "正在对照候选标题查找…";
+    try{
+      const result = await aiRequest("match",{text:source,titles:activeCandidates.map(entry=>entry.title)},controller);
+      const numbers = ScheduleAI.candidateMatchNumbers(result?.matches,activeCandidates.length);
+      if(!numbers) throw new Error("没有收到可核对的候选编号。");
+      cards = numbers.flatMap(number=>activeCandidates[number-1].events).filter(unchanged);
+      return aiCurrentReadMatches(cards,controller);
+    }catch(error){
+      if(controller.signal.aborted || controller !== aiPending) throw error;
+      // The existing local/alias search stays available if the optional match request fails.
+    }
+  }
+  if(canSearch && !cards.length){
+    aiCurrentReadMatches([],controller);
     aiTurn.status.textContent = "正在用其他名称查找本机日程…";
     const result = await aiRequest("names",{text:source},controller);
     cards = ScheduleAI.readNameCandidates(events,source,terms,result.searchNames);
   }
+  return aiCurrentReadMatches(cards,controller);
+}
+function aiCurrentReadMatches(cards,controller){
   if(controller && (controller !== aiPending || controller.signal.aborted)) throw new Error("已停止生成");
   const current = new Set(liveEvents());
   return cards.filter(ev=>current.has(ev));
 }
+function aiSetCandidateConsent(allowed){
+  aiCandidateOptIn.checked = allowed;
+  try{
+    if(allowed) localStorage.setItem(AI_CANDIDATE_CONSENT,"1");
+    else localStorage.removeItem(AI_CANDIDATE_CONSENT);
+  }catch(e){}
+}
+function aiAllowCandidateSearch(count,controller){
+  if(controller.signal.aborted || aiPending !== controller) return false;
+  if(aiCandidateOptIn.checked) return true;
+  const turn = aiTurn;
+  const prompt = aiEl("div");
+  const actions = aiEl("div","ai-candidate-actions");
+  prompt.append(aiEl("p","ai-privacy","允许把 " + count + " 个候选标题及临时编号发给 DeepSeek 帮你找卡吗？"),actions);
+  turn.consentPrompt = prompt;
+  turn.status.textContent = "";
+  turn.widgets.append(prompt);
+  return new Promise(resolve=>{
+    const finish = allowed=>{
+      controller.signal.removeEventListener("abort",cancel);
+      turn.consentPrompt = null;
+      prompt.remove();
+      resolve(allowed);
+    };
+    const cancel = ()=>finish(false);
+    const once = aiButton("仅本次允许","ai-entry",()=>finish(true));
+    actions.append(once,aiButton("允许并记住","ai-entry",()=>{
+      aiSetCandidateConsent(true);
+      finish(true);
+    }),aiButton("继续常规查找","ai-entry",cancel));
+    controller.signal.addEventListener("abort",cancel,{once:true});
+    aiFollowScroll(true);
+    if(srAssistant && !matchMedia("(pointer:coarse)").matches) once.focus({preventScroll:true});
+  });
+}
+function aiRememberMatchedTitles(plan,cards){
+  return cards.length ? {...plan,matchedTitles:[...new Set(cards.map(ev=>ev.title))].slice(0,8)} : plan;
+}
 async function assistantLookup(source,names,controller,scope = "all"){
-  const matchPlan = ScheduleAI.withScope({terms:[source],presentation:"list"},scope);
+  let matchPlan = ScheduleAI.withScope({terms:[source],presentation:"list"},scope);
   const events = aiResultEvents({...matchPlan,terms:[]},today());
   let list = ScheduleAI.namedMatches(events,source,[source],assistantMatch);
   const suggested = !list.length;
-  if(suggested) list = await aiRelatedCards(events,source,[source],names,controller);
+  if(suggested){
+    list = await aiRelatedCards(events,source,[source],names,controller);
+    matchPlan = aiRememberMatchedTitles(matchPlan,list);
+  }
   if(list.length === 1){ assistantAnswer(list[0],source,true,"",suggested,matchPlan); return; }
   if(!list.length && scope === "archived"){ aiQueryCards(matchPlan,false); return; }
   const box = assistantBlock(list.length ? "找到 " + list.length + " 张相关卡片。" : "没有找到「"+source+"」。可以告诉我日期，我帮你准备一张新卡。",
@@ -10106,13 +10186,16 @@ function aiKeyUI(open){
   aiKeyInput.value = "";
   aiChangeKey.textContent = aiKey ? "管理密钥" : "填写密钥";
   document.getElementById("aiForgetKey").hidden = !aiKey;
+  aiCandidateOptIn.disabled = !aiKey || !!aiPending;
 }
 function aiBusy(on){
   aiRun.disabled = aiFile.disabled = aiChangeKey.disabled = on;
+  aiCandidateOptIn.disabled = on || !aiKey;
   aiStop.hidden = !on;
   aiPanel.setAttribute("aria-busy", String(on));
 }
 function aiClose(){
+  if(aiTurn?.consentPrompt) aiPending?.abort();
   if(srMask.contains(document.activeElement)) document.activeElement.blur();
   openScheduleGroup?.close();
   aiPanel.hidden = aiChat.hidden = aiNewChat.hidden = true;
@@ -10176,6 +10259,10 @@ aiChangeKey.addEventListener("click", function(){
   aiKeyUI(aiKeyBox.hidden);
   if(!aiKeyBox.hidden) aiKeyInput.focus();
 });
+aiCandidateOptIn.addEventListener("change",()=>aiSetCandidateConsent(aiCandidateOptIn.checked));
+window.addEventListener("storage",event=>{
+  if(event.key === AI_CANDIDATE_CONSENT || event.key === null) aiCandidateOptIn.checked = !!aiKey && event.newValue === "1";
+});
 document.getElementById("aiSaveKey").addEventListener("click", function(){
   var key = aiKeyInput.value.trim();
   if(!/^sk-[A-Za-z0-9_-]{8,120}$/.test(key)){ aiStatus.textContent = "请填写 DeepSeek API 密钥"; aiKeyInput.focus(); return; }
@@ -10189,6 +10276,7 @@ document.getElementById("aiSaveKey").addEventListener("click", function(){
 });
 document.getElementById("aiForgetKey").addEventListener("click", function(){
   aiKey = "";
+  aiSetCandidateConsent(false);
   try{ localStorage.removeItem(AI_KEY_STORAGE); }catch(e){}
   aiKeyUI(true);
   aiStatus.textContent = "本机密钥已清除";
@@ -10425,12 +10513,14 @@ async function aiResolve(data,source,base,local,controller){
   if(legacy && !plan.dates) throw new ScheduleAI.InterpretationError("window");
   if(legacy) plan.presentation = route;
   plan.input = source;
-  const matchPlan = plan;
+  let matchPlan = plan;
+  const searchNames = plan.matchedTitles || data.searchNames;
   if(!plan.answer && plan.terms.length && !aiResultEvents(plan,today()).length &&
      !/精确|逐字|包含|不含|完全相同/.test(source)){
     const eligible = aiResultEvents({...plan,terms:[]},today());
-    const candidates = await aiRelatedCards(eligible,source,plan.terms,data.searchNames,controller);
+    const candidates = await aiRelatedCards(eligible,source,plan.terms,searchNames,controller);
     if(candidates.length){
+      matchPlan = aiRememberMatchedTitles(matchPlan,candidates);
       const label = "名称可能相关：" + plan.terms.join("、");
       plan = {...plan,ids:new Set(candidates.map(ev=>ev.id)),terms:[],resultLabel:label,
         summary:"名称可能相关 · " + plan.summary};
@@ -10442,13 +10532,18 @@ async function aiResolve(data,source,base,local,controller){
   }else if(route === "query" && plan.answer && plan.terms.length){
     let {eligible,matches,latest} = aiNamedEvents(plan,base);
     const suggested = !matches.length;
-    if(suggested && !plan.birthday) matches = await aiRelatedCards(eligible,source,plan.terms,data.searchNames,controller);
-    if(latest && matches.length && !suggested){
+    if(suggested && !plan.birthday){
+      matches = await aiRelatedCards(eligible,source,plan.terms,searchNames,controller);
+      matchPlan = aiRememberMatchedTitles(matchPlan,matches);
+    }
+    const datedSeries = latest && matches.length &&
+      (!suggested || matches.every(ev=>ScheduleAI.norm(ev.title) === ScheduleAI.norm(matches[0].title)));
+    if(datedSeries){
       matches.sort((a,b)=>b.date.localeCompare(a.date));
       matches = matches.filter(ev=>ev.date === matches[0].date);
     }
     const answerContext = aiMatchedContext(matches,plan.summary,matchPlan);
-    assistantChoose(matches,plan.terms,ev=>assistantAnswer(ev,source,true,latest && !suggested ? plan.terms.join("、") : "",
+    assistantChoose(matches,plan.terms,ev=>assistantAnswer(ev,source,true,datedSeries ? (suggested ? ev.title : plan.terms.join("、")) : "",
       suggested && matches.length === 1,matchPlan),null,false,answerContext);
   }else{
     aiQueryCards(plan,route === "filter",matchPlan);
