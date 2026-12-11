@@ -440,7 +440,7 @@ test("archive scope reruns saved criteria and leaves the historical result IDs i
   const snapshot = {ids:new Set(["active"]),terms:[],scope:"active"};
   const criteria = {terms:["健康度"],scope:"active",group:"数据记录",dates:["2026-11-01","2026-12-09"],presentation:"list"};
   const previous = {intent:"query",plan:snapshot,matchPlan:criteria};
-  for(const input of ["归档里没有吗","去归档里面看看","那归档区呢","归档中还有吗","麻烦到归档区查一下"]){
+  for(const input of ["归档里没有吗","去归档里面看看","那归档区呢","归档中还有吗","麻烦到归档区查一下","只查归档的"]){
     const {plan} = ai.scopeQuery(input,previous);
     assert.deepEqual(plan.terms,criteria.terms,input);
     assert.equal(plan.scope,"archived",input);
@@ -464,6 +464,55 @@ test("archive scope reruns saved criteria and leaves the historical result IDs i
   assert.deepEqual(query.terms,["健康度"]);
   assert.deepEqual([...snapshot.ids],["active"]);
   assert.equal(criteria.scope,"active");
+});
+
+test("spoken archive exclusions update the previous query without losing any other condition", () => {
+  const plan = {scope:"all",terms:["健康度"],group:"数据记录",pinned:true,duration:null,
+    dates:["2026-11-01","2026-12-20"],presentation:"count",matchedTitles:["电池健康记录"]};
+  const previous = {intent:"query",matchPlan:plan,plan:{ids:new Set(["active","archived"]),terms:[]}};
+  for(const input of ["不要看归档的","那就先别看已归档的呢","归档的先不看","把已归档的排除",
+    "只看没归档的日程","不包含归档的","就看未归档的","只看主页上的卡片","不要看归档的，其他条件不变"]){
+    const next = ai.scopeQuery(input,previous);
+    assert.ok(next,input);
+    const {summary,...criteria} = next.plan;
+    assert.deepEqual(criteria,{...plan,scope:"active"},input);
+  }
+  for(const input of ["也查归档","归档的也一起算上","把归档的也算进去","含归档呢"]){
+    assert.equal(ai.scopeQuery(input,previous)?.plan.scope,"all",input);
+  }
+  for(const input of ["不要归档健康度90","别把这张卡归档","把健康度归档","查看归档时间",
+    "不要看已归档的，改查护照","归档与未归档分别有几条"]){
+    assert.equal(ai.scopeQuery(input,previous),null,input);
+  }
+  const follow = ai.followQuery("工作分组里不要看归档的呢",today,["数据记录","工作"],previous);
+  assert.deepEqual([follow?.plan.scope,follow?.plan.group,follow?.plan.terms],["active","工作",["健康度"]]);
+  assert.deepEqual([...previous.plan.ids],["active","archived"]);
+  assert.equal(plan.scope,"all");
+});
+
+test("archive exclusion in a new query is independent of the subject and other restrictions",()=>{
+  const source = "查护照，不要看归档的";
+  const selection = ai.query({query:{scope:"archived",scopeText:"归档的",terms:["护照","归档的"]}},source,today,[],true);
+  assert.equal(selection.scope,"active");
+  assert.deepEqual(selection.terms,["护照"]);
+  const local = ai.localQuery("下周有哪些日程，不要看归档的",today,[]);
+  assert.deepEqual([local?.plan.scope,local?.plan.dates],["active",["2026-12-14","2026-12-20"]]);
+  assert.throws(()=>ai.query({query:{terms:["护照"]}},"查护照，排除签证",today,[],true),{code:"filters"});
+});
+
+test("a model refinement merges only supported filters grounded in the current message",()=>{
+  const previous = {matchPlan:{scope:"all",group:"个人",terms:["健康度"],presentation:"count",
+    dates:["2026-11-01","2026-12-11"],matchedTitles:["电池健康度90"]}};
+  const input = "刚才那些只看数据记录分组里没置顶的，下周的";
+  const fields = {group:"数据记录",pin:"unpinned",pinText:"没置顶",windowText:"下周"};
+  const plan = ai.refineQuery({query:fields},input,today,["个人","数据记录"],previous);
+  assert.deepEqual([plan.scope,plan.group,plan.unpinned,plan.dates,plan.terms,plan.presentation,plan.matchedTitles],
+    ["all","数据记录",true,["2026-12-14","2026-12-20"],["健康度"],"count",["电池健康度90"]]);
+  assert.equal(previous.matchPlan.group,"个人");
+  assert.throws(()=>ai.refineQuery({query:fields},input,today,["个人","数据记录"],null),{code:"filters"});
+  assert.throws(()=>ai.refineQuery({query:{...fields,windowText:"本周"}},input,today,["个人","数据记录"],previous),{code:"evidence"});
+  assert.throws(()=>ai.refineQuery({query:{terms:["护照"]}},"那就查护照",today,[],previous),{code:"filters"});
+  assert.throws(()=>ai.refineQuery({query:{}}, "刚才那些就照旧",today,["个人"],previous),{code:"filters"});
 });
 
 test("a request to view results distinguishes the last result from a newly named subject", () => {
@@ -536,13 +585,13 @@ test("the API supports one explicit repair request and signals blank model outpu
     const content = user.issue ? JSON.stringify({intent:"query",query:{windowText:"未来七天"}}) : "  ";
     return Response.json({choices:[{finish_reason:"stop",message:{content}}]});
   });
-  async function call(task, issue){
+  async function call(task, issue, queryContext){
     const response = new EventEmitter();
     response.setHeader = ()=>{};
     response.status = status=>{response.statusCode = status; return response;};
     response.json = result=>{response.result = result;};
     await handler({method:"POST",headers:{"content-type":"application/json",authorization:"Bearer sk-synthetic-test"},
-      body:{task,text:"未来七天有哪些日程",context:["id","unknown"],issue}},response);
+      body:{task,text:"未来七天有哪些日程",context:queryContext?["id","query","unknown"]:["id","unknown"],issue,queryContext}},response);
     return [response.statusCode,response.result];
   }
   const [firstStatus,first] = await call("command");
@@ -559,6 +608,11 @@ test("the API supports one explicit repair request and signals blank model outpu
   assert.match(requests[1].payload.messages[0].content,/上一次解释未通过/);
   assert.deepEqual(JSON.parse(requests[1].payload.messages.at(-1).content),{
     text:"未来七天有哪些日程",context:["id"],issue:ai.repairReasons.intent
+  });
+  await call("command",undefined,{scope:"all",named:true,grouped:true,dated:false,presentation:"count",title:"只在本机",date:"2028-02-03"});
+  assert.deepEqual(JSON.parse(requests[3].payload.messages.at(-1).content),{
+    text:"未来七天有哪些日程",context:["id","query"],
+    queryContext:{scope:"all",named:true,grouped:true,dated:false,presentation:"count"}
   });
 });
 

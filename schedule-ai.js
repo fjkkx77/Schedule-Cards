@@ -445,9 +445,24 @@
       this.code = code;
     }
   }
-  const excludeArchive = /未归档|不含(?:已)?归档|不包括(?:已)?归档/;
-  const includeArchive = /(?:含|包括|连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|所有范围/;
-  const onlyArchive = /归档(?:区|里面|里边|里|中|内|的)|已归档/;
+  const archiveItems = "(?:日程|卡片|记录|事项)";
+  const archivePlace = "(?:里面|里边|里|中|内)";
+  const archivedItems = "(?:已)?归档(?!(?:的)?(?:日期|时间))(?:区" + archivePlace + "?|" + archivePlace + ")?(?:的)?" + archiveItems + "?";
+  const scopeRead = "(?:看(?:看|一下)?|查(?:找|一下)?|显示|展示|列出|浏览)";
+  const excludeArchive = new RegExp([
+    "(?:未|没(?:有)?|尚未)归档(?:的)?" + archiveItems + "?",
+    "(?:(?:先)?(?:不|不要(?:再)?|别(?:再)?|不想|不用)" + scopeRead + "|(?:先)?(?:排除|去掉|跳过|过滤掉|不(?:含|包含|包括)))" + archivedItems,
+    "(?:把)?(?:已)?归档(?:的" + archiveItems + "?|" + archiveItems + ")(?:就)?(?:先)?(?:不看|别看|不要(?:看)?|排除|去掉|跳过)",
+    "(?:只|仅)" + scopeRead + "?(?:主页|首页)(?:上|里)?(?:的)?" + archiveItems + "?"
+  ].join("|"));
+  const includeArchive = new RegExp("(?:含|包含|包括|带上|加上|连同?|也" + scopeRead + ")" + archivedItems +
+    "|(?:把)?" + archivedItems + "也(?:一起)?(?:算(?:上|进去|进来)?|计入|查|看)|所有范围");
+  const onlyArchive = /归档(?:区(?:里面|里边|里|中|内)?|里面|里边|里|中|内|的)|已归档/;
+  const archiveModifier = new RegExp([excludeArchive.source,includeArchive.source,onlyArchive.source].join("|"),"g");
+  const archiveFollow = new RegExp("^(?:(?:只|仅)?" + scopeRead + "?(?:" + excludeArchive.source + ")|(?:" +
+    includeArchive.source + ")|(?:(?:只|仅)" + scopeRead + "|只要)" + archivedItems +
+    "|(?:" + onlyArchive.source + ")(?:的)?" + archiveItems + "?)$");
+  const archiveLabel = new RegExp("^" + archivedItems + "$");
   const archiveLocationStart = /^归档(?:区|里面|里边|里|中|内)(?!时间|日期)/;
   function sourceScope(input){
     if(excludeArchive.test(input)) return "active";
@@ -580,16 +595,18 @@
     return {dates,duration:null,text};
   }
   function query(data, input, base, groups, strict = false){
-    if(!strict){
-      try{ return query(data,input,base,groups,true); }
-      catch(error){ if(error instanceof InterpretationError && error.code !== "evidence") return null; throw error; }
-    }
+    try{ return queryPlan(data,input,base,groups); }
+    catch(error){ if(!strict && error instanceof InterpretationError && error.code !== "evidence") return null; throw error; }
+  }
+  function queryPlan(data,input,base,groups,refining = false){
     const q = data?.query;
     const subject = filterView(input)?.subject || input;
     const groupRef = queryGroup(subject,groups);
     if(groupRef.message) throw new InterpretationError("filters",groupRef.message);
     const conditions = groupRef.rest;
-    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(conditions)){
+    const excludesArchived = excludeArchive.test(conditions);
+    const otherConditions = conditions.replace(new RegExp(excludeArchive.source,"g"),"");
+    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(otherConditions)){
       throw new InterpretationError("filters","请先说清这次要查的一组条件，我可以按日期、分组或卡片状态查找。");
     }
     const get = (v, max, source = input) => {
@@ -617,7 +634,7 @@
     const scope = selected.scope;
     const unpinned = selected.unpinned || !selected.pinned && !!pinText && q.pin === "unpinned";
     const pinned = !unpinned && (selected.pinned || !!pinText && q.pin === "pinned");
-    if(!group && q.scope && q.scope !== scope && !(q.scope === "active" && scope !== "active") ||
+    if(!group && !excludesArchived && q.scope && q.scope !== scope && !(q.scope === "active" && scope !== "active") ||
        q.pinned === true && !pinned && !unpinned){
       throw new InterpretationError("filters","请确认是否要包含归档或置顶的日程。");
     }
@@ -628,7 +645,8 @@
       if(generic.test(t) && !/叫|名称|标题/.test(input)) return false;
       if(window.text && (window.text.includes(t) || t.startsWith(window.text) && generic.test(t.slice(window.text.length)))) return false;
       if([stateText,scopeWord,pinText].some(text=>text && norm(text) === t)) return false;
-      if(scope !== "active" && /^(?:归档(?:区|里面|里边|里|中|内|的)?|已归档)$/.test(t) && !/叫|名称|标题/.test(conditions)) return false;
+      if((scope !== "active" || excludesArchived) && (archiveLabel.test(t) || archiveFollow.test(t)) &&
+         !/叫|名称|标题/.test(conditions)) return false;
       return !groupText || t !== norm(groupText);
     });
     const categoryText = get(q.categoryText,60,conditions);
@@ -654,7 +672,7 @@
     }
     const finalState = state || (answer === "remaining" ? "due" : "");
     const all = /全部(?:日程)?|所有(?:日程)?|^(?:请)?(?:查看|列出|看|显示)?(?:一下)?(?:我?的)?(?:有(?:哪些|什么))?日程[啊吗呢？?。]*$/.test(norm(subject));
-    if(!finalState && !window.text && !group && !category && !terms.length && !pinned && !unpinned && scope === "active" && !all){
+    if(!refining && !finalState && !window.text && !group && !category && !terms.length && !pinned && !unpinned && scope === "active" && !all && !excludesArchived){
       throw new InterpretationError("filters","你想查哪段时间、哪个分组，或哪条日程？");
     }
     const presentationText = get(q.presentationText,70,conditions);
@@ -695,7 +713,8 @@
        !/查|看|筛|列|统计|日程|安排|事项|卡片|事件|有(?:哪|什么|啥|几|多少)|最忙/.test(ref.rest)) return null;
     const subject = times.length ? ref.rest.replace(times[0],"") : ref.rest;
     const remainder = (category ? subject.replace(category,"") : subject)
-      .replace(/不(?:含|包括)(?:已)?归档|(?:连同?|含|包括|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|未归档|归档区(?:里面|里边|里|中|内)?|已归档|归档的|未置顶|不置顶|已置顶|置顶/g,"")
+      .replace(archiveModifier,"")
+      .replace(/未置顶|不置顶|已置顶|置顶/g,"")
       .replace(/已经过期|已过期|逾期|已到期|倒数|到期|截止|正数|已累计|累计/g,"")
       .replace(/(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)|(?:日程|安排|事项)(?:的)?(?:总数|数量)|有哪些|有什么|有啥|怎么安排|日程最多|安排最多|哪一天|哪天|最忙|按天|逐日/g,"")
       .replace(/日程|安排|事项|卡片|事件/g,"");
@@ -707,8 +726,8 @@
     return plan ? {intent:filterRequest.test(norm(input)) ? "filter" : "query",plan} : null;
   }
   const queryFollowLead = /^(?:那(?:么)?(?:就)?(?:再看(?:看|一下)?|换(?:成|到)|改查)?|再看(?:看|一下)?|换(?:成|到)|改查)/;
-  const archiveFollow = /^(?:不?(?:含|包括)(?:已)?归档|(?:连同?|也查)(?:已)?归档|(?:已)?归档(?:的)?也(?:算|计入)|(?:只看)?(?:归档区(?:里面|里边|里|中|内)?|已归档|未归档|归档的))(?:的)?$/;
   const pinFollow = /^(?:只看|仅看)?(?:未|不|没(?:有)?|已)?置顶(?:的)?$/;
+  const listFollow = /^(?:有)?(?:哪些|什么|啥)(?:日程|安排|事项|卡片)?$/;
   function withScope(plan,scope){
     const scoped = {...plan,scope};
     return {...scoped,summary:querySummary(scoped)};
@@ -716,8 +735,8 @@
   function scopeQuery(input,previous){
     if(input.length > 300) return null;
     const text = norm(input).replace(/[。！？!?]+$/g,"");
-    const body = text.replace(/^(?:那(?:么)?|请问|请|麻烦(?:你)?|帮我|给我|我想|能不能|可不可以|再|也)+/,"");
-    const bareScope = body.replace(/[吧呢啊]+$/,"");
+    const body = text.replace(/^(?:那(?:么)?|就|请问|请|麻烦(?:你)?|帮我|给我|我想|你|这次|这回|能不能|可不可以|再)+/,"");
+    const bareScope = body.replace(/[吧呢啊吗呀]+$/,"").replace(/[,，](?:其他|其余)(?:条件)?(?:都)?(?:照旧|不变)$/,"").replace(/的了$/,"的");
     if(archiveFollow.test(bareScope) && (previous || bareScope !== "已归档")){
       return {intent:"query",plan:withScope(previous?.matchPlan || previous?.plan || {terms:[],presentation:"list"}, sourceScope(bareScope))};
     }
@@ -752,8 +771,11 @@
       const {pinned,unpinned} = selection(rest);
       Object.assign(plan,{pinned,unpinned});
     }
-    else if(/^(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)(?:日程|安排|事项|卡片)?$|^(?:日程|安排|事项)(?:的)?(?:总数|数量)$/.test(rest)) plan.presentation = "count";
-    else if(/^(?:有)?(?:哪些|什么|啥)(?:日程|安排|事项|卡片)?$/.test(rest)) plan.presentation = "list";
+    else if(/^(?:一共|总共|共)?(?:有|是)?(?:几|多少)(?:条|项|个|张)(?:日程|安排|事项|卡片)?$|^(?:日程|安排|事项)(?:的)?(?:总数|数量)$/.test(rest)){
+      Object.assign(plan,{presentation:"count",answer:""});
+    }else if(listFollow.test(rest)){
+      Object.assign(plan,{presentation:"list",answer:""});
+    }
     else if(rest && timeExpressions(rest).includes(rest)){
       const state = plan.presentation === "busy" || plan.presentation === "agenda" ? "" : plan.state;
       try{
@@ -770,6 +792,33 @@
     }
     return {intent:previous.intent,plan:{...plan,summary:querySummary(plan)}};
   }
+  function hasQueryReference(input){
+    return /刚才|前面(?:的)?(?:那|结果)|之前(?:的)?(?:结果|那|查)|上(?:一)?轮|(?:这|那)(?:些|一组)|其余(?:条件)?(?:照旧|不变)/.test(norm(input));
+  }
+  function refineQuery(data,input,base,groups,previous){
+    const current = previous?.matchPlan || previous?.plan;
+    const text = norm(input);
+    if(!current || !hasQueryReference(text) && !/^(?:那|再|只|仅|换|改查)|呢[?？。]*$/.test(text)){
+      throw new InterpretationError("filters","你想在刚才的结果里调整哪项条件？");
+    }
+    const changed = queryPlan(data,input,base,groups,true);
+    if(changed.terms.length || changed.category || changed.answer){
+      throw new InterpretationError("filters","请说一下你想改变的筛选条件，或直接说要换查的日程。");
+    }
+    const delta = {};
+    if(changed.group) delta.group = changed.group;
+    if(excludeArchive.test(text) || includeArchive.test(text) || onlyArchive.test(text)) delta.scope = changed.scope;
+    if(changed.pinned || changed.unpinned) Object.assign(delta,{pinned:changed.pinned,unpinned:changed.unpinned});
+    if(changed.windowText) Object.assign(delta,{dates:changed.dates,duration:changed.duration,windowText:changed.windowText});
+    if(changed.state) delta.state = changed.state;
+    if(changed.presentation !== "list" || /列(?:出来|给我看|一下)|展开(?:列表|清单)/.test(text)){
+      Object.assign(delta,{presentation:changed.presentation,answer:""});
+    }
+    if(!Object.keys(delta).length) throw new InterpretationError("filters","你想缩小日期、切换分组，还是调整归档范围？");
+    const plan = {...current,...delta};
+    if(plan.group && !groups.includes(plan.group)) throw new InterpretationError("filters","上一轮的分组已找不到，请指定要查的分组。");
+    return {...plan,summary:querySummary(plan)};
+  }
   function reconcileDraft(local, drafts){
     if(drafts.length !== 1) return [local];
     const candidate = drafts[0];
@@ -778,7 +827,7 @@
     return candidate.mode === local.mode && candidate.date === expected &&
       norm(candidate.title) === norm(local.title) ? drafts : [local];
   }
-  const operationKinds = Object.freeze(["recall","retargetBirthday","change","reschedule","follow","agenda","busy","subscriptions","group","weekends"]);
+  const operationKinds = Object.freeze(["recall","refineQuery","retargetBirthday","change","reschedule","follow","agenda","busy","subscriptions","group","weekends"]);
   function commandRoute(data, input, local){
     if(local) return local.intent;
     if(data?.operation) return operationKinds.includes(data.operation.kind) ? data.operation.kind : "";
@@ -1052,5 +1101,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });
