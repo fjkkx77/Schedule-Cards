@@ -2346,7 +2346,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=14"></script>
+<script src="schedule-ai.js?v=15"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9808,9 +9808,9 @@ function assistantAnswer(ev, source = "", showCard = true, latestSubject = "", s
     /生日/.test(ev.title) && n > 0 && !ev.excl ? "还有 " + n + " 天" : info?.text || (n ? "还有 " + n + " 天" : "就在今天");
   const weekday = "星期" + "日一二三四五六"[parseYMD(ev.date).getDay()];
   let summary = "「" + ev.title + "」在 " + ev.date + "（" + weekday + "），" + label;
-  if(/周几|星期几|礼拜几/.test(source)) summary = "「" + ev.title + "」在" + weekday;
-  else if(/哪个(?:分)?组|什么分组|分[到在]哪|分组是什么|^分组[？?]?$/.test(source)) summary = "「" + ev.title + "」" + (ev.group ? "在「" + ev.group + "」分组里" : "还没有分组");
-  else if(/几点|时刻|具体时间/.test(source)) summary = "「" + ev.title + "」" + (ev.time ? "的时间是 " + ev.time : "只记了日期，还没设置具体时刻");
+  if(matchPlan?.answer === "weekday" || /周几|星期几|礼拜几/.test(source)) summary = "「" + ev.title + "」在" + weekday;
+  else if(matchPlan?.answer === "group" || /哪个(?:分)?组|什么分组|分[到在]哪|分组是什么|^分组[？?]?$/.test(source)) summary = "「" + ev.title + "」" + (ev.group ? "在「" + ev.group + "」分组里" : "还没有分组");
+  else if(matchPlan?.answer === "time" || /几点|时刻|具体时间/.test(source)) summary = "「" + ev.title + "」" + (ev.time ? "的时间是 " + ev.time : "只记了日期，还没设置具体时刻");
   else if(latestSubject){
     summary = /多久|几天|多少天/.test(source) ?
       "距上次" + latestSubject + "已过 " + Math.max(0,dayDiff(today(),parseYMD(ev.date))) + " 天（" + ev.date + "）" :
@@ -10367,9 +10367,14 @@ function aiQueryCards(plan, filter, matchPlan){
   if(cards.length) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
   if(cards.length || filter) aiFilterAction(box,plan);
 }
-function aiBirthdayQuestion(source){
-  return ScheduleAI.birthdayOwner(source) && /几天|哪[天日]|何时|什么时候|星期几|周几|多久|几月几/.test(source) &&
-    !/新建|新增|添加|创建|提前|分别|相差|相比|差(?:了)?几天|哪个先|谁先/.test(source);
+function aiNamedEvents(plan,base){
+  const latest = plan.answer === "latest";
+  const facts = {...plan,terms:[],answer:"",state:plan.state === "due" && plan.duration === null ? "" : plan.state};
+  const eligible = aiResultEvents(facts,today()).filter(ev=>!latest || ev.date <= base);
+  const titles = plan.birthday ? eligible : ScheduleAI.namedMatches(eligible,plan.input,plan.terms,
+    (ev,terms)=>assistantMatch({title:ev.title},terms));
+  const matches = titles.length || plan.birthday ? titles : ScheduleAI.namedMatches(eligible,plan.input,plan.terms,assistantMatch);
+  return {eligible,matches,latest,hasTitleMatch:titles.length > 0};
 }
 function aiQueryGroups(){
   return [...new Set(allGroups().concat(liveEvents().map(ev=>(ev.group || "").trim()).filter(Boolean)))];
@@ -10393,12 +10398,6 @@ async function aiResolve(data,source,base,local,controller){
     return;
   }
   const view = ScheduleAI.filterView(source);
-  if(!local && aiBirthdayQuestion(source) && (!data.operation || route === "recall")){
-    const scope = /归档/.test(source) ? data.query?.scope : "active";
-    const events = liveEvents().filter(ev=>scope === "all" || isArchived(ev) === (scope === "archived"));
-    assistantFindBirthday(source,events);
-    return;
-  }
   const bareLookup = !local && route === "create" && data.events?.length === 1 &&
     data.events[0]?.title === source && !data.events[0].dateText && assistantBare(source);
   if(route === "lookup" || bareLookup){
@@ -10441,14 +10440,9 @@ async function aiResolve(data,source,base,local,controller){
     assistantState = {};
     aiShowResultFilter({intent:"query",plan,matchPlan});
   }else if(route === "query" && plan.answer && plan.terms.length){
-    const facts = Object.assign({},plan,{terms:[],answer:"",state:plan.state === "due" && plan.duration === null ? "" : plan.state});
-    const todayDate = today();
-    const eligible = liveEvents().filter(ev=>aiMatches(ev,todayDate,facts) && (plan.answer !== "latest" || ev.date <= base));
-    const latest = plan.answer === "latest";
-    const titles = latest ? eligible.filter(ev=>assistantMatch({title:ev.title},plan.terms)) : [];
-    let matches = titles.length ? titles : ScheduleAI.namedMatches(eligible,source,plan.terms,assistantMatch);
+    let {eligible,matches,latest} = aiNamedEvents(plan,base);
     const suggested = !matches.length;
-    if(suggested) matches = await aiRelatedCards(eligible,source,plan.terms,data.searchNames,controller);
+    if(suggested && !plan.birthday) matches = await aiRelatedCards(eligible,source,plan.terms,data.searchNames,controller);
     if(latest && matches.length && !suggested){
       matches.sort((a,b)=>b.date.localeCompare(a.date));
       matches = matches.filter(ev=>ev.date === matches[0].date);
@@ -10502,21 +10496,23 @@ aiRun.addEventListener("click",async function(){
   const bare = assistantBare(source) && !/^(?:确认|确定|同意|继续|好[的吧]?|可以|取消)$/.test(source);
   const knownName = !view && bare && (previousScope === "archived" || liveEvents().some(ev=>assistantMatch({title:ev.title},[source])));
   const repeat = previousScope === "archived" && /^(?:确认|确定|好(?:的)?)[。！!]*$/.test(source);
+  const named = !view && ScheduleAI.localNamedQuery(source,base,queryGroups);
+  if(named) named.plan.input = source;
+  const resolvedName = named && (named.plan.birthday || aiNamedEvents(named.plan,base).hasTitleMatch);
   const local = view && !view.subject ?
     (previous ? {view:previous} : {message:"请先查一组日程，或告诉我你想在筛选页看什么。"}) :
     scope || (repeat ? {intent:"query",plan:{...(previous.matchPlan || previous.plan)}} : null) ||
     ScheduleAI.followQuery(view?.subject || source,base,queryGroups,previous) ||
     ScheduleAI.localQuery(view?.subject || source,base,queryGroups,!!view) ||
+    (resolvedName || !connected ? named : null) ||
     (statement ? {intent:"create",draft:statement} : knownName ? {intent:"lookup",scope:previousScope === "archived" ? "archived" : "all"} : null);
-  const birthday = !connected && aiBirthdayQuestion(source);
-  if(!connected && !local && !birthday && !bare){ aiBegin(""); return; }
+  if(!connected && !local && !bare){ aiBegin(""); return; }
   const turn = aiStartTurn(source), history = aiHistory.slice(-6);
   aiText.value = aiStatus.textContent = "";
   aiFitInput();
   if(matchMedia("(pointer:coarse)").matches) aiText.blur();
-  if(!connected || scope && local === scope || repeat){
+  if(!connected || scope && local === scope || repeat || resolvedName && local === named){
     if(local) await aiResolve({},source,base,local);
-    else if(birthday) assistantFindBirthday(source,liveEvents().filter(ev=>!isArchived(ev)));
     else await assistantLookup(source);
     aiHistory.push({text:source,outcome:turn.outcome});
     return;
@@ -10540,10 +10536,17 @@ aiRun.addEventListener("click",async function(){
       }
       if(!(error instanceof ScheduleAI.InterpretationError) || turn.summary) throw error;
       turn.status.textContent = "正在重新核对你的意思…";
-      const corrected = await aiRequest("repair",{...request,issue:error.code},controller);
-      if(aiPending !== controller) return;
-      if(controller.signal.aborted) throw new Error("已停止生成");
-      await aiResolve(corrected,source,base,null,controller);
+      let corrected = {};
+      try{
+        corrected = await aiRequest("repair",{...request,issue:error.code},controller);
+        if(aiPending !== controller) return;
+        if(controller.signal.aborted) throw new Error("已停止生成");
+        await aiResolve(corrected,source,base,null,controller);
+      }catch(repairError){
+        if(!named || !(repairError instanceof ScheduleAI.InterpretationError) || turn.summary ||
+           aiPending !== controller || controller.signal.aborted) throw repairError;
+        await aiResolve(corrected,source,base,named,controller);
+      }
     }
     if(aiPending !== controller || controller.signal.aborted) return;
     const remembered = {text:source,outcome:turn.outcome};
@@ -10795,7 +10798,8 @@ function aiMatches(ev, t, plan){
   if(plan.pinned && !isPinned(ev) || plan.unpinned && isPinned(ev)) return false;
   if(plan.group && (ev.group || "").trim() !== plan.group) return false;
 
-  if(!assistantMatch(plan.group ? {title:ev.title,note:ev.note} : ev,plan.terms)) return false;
+  if(plan.birthday ? !ScheduleAI.matchesBirthday(ev,plan.birthday) :
+     !assistantMatch(plan.group ? {title:ev.title,note:ev.note} : ev,plan.terms)) return false;
   var base = archived ? arDay(ev) : t;
   var r = resolve(ev, base);
   if(plan.dates && (!r || ymd(r.date) < plan.dates[0] || ymd(r.date) > plan.dates[1])) return false;

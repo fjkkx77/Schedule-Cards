@@ -636,10 +636,18 @@
       q.category === "subscription" && subscriptionLabel.test(norm(categoryText)) ||
       terms.some(term=>subscriptionLabel.test(norm(term)) && !/叫|名称|标题/.test(conditions)) ? "subscription" : "";
     if(category) terms = terms.filter(term=>!subscriptionLabel.test(norm(term)));
-    // Named questions can ask for a number without using it as a filter.
+    // A requested fact is separate from the conditions used to find its card.
+    const answerText = get(q.answerText,80,conditions);
     const detail = namedQuestion(conditions,terms);
-    const remaining = q.answer === "remaining" || state === "due" && [durationText,rangeText,windowText].some(asksTime);
-    let answer = detail === "latest" ? detail : remaining ? "remaining" : detail;
+    const answerKind = /^(?:date|remaining|latest|time|weekday|group)$/.test(q.answer) ? q.answer : "";
+    const modelAnswer = answerKind && !nonDetailQuestion.test(conditions) && !countQuestion.test(conditions) &&
+      (answerText && (detailRequest.test(answerText) || asksForDetail.test(conditions)) ||
+       answerKind === "remaining" && (detail || /(?:啥|什么)时候要续/.test(conditions))) ? answerKind : "";
+    const timeRequested = state === "due" && [durationText,rangeText,windowText].some(asksTime);
+    let answer = detail === "latest" || detail === "remaining" ? detail : modelAnswer || (timeRequested ? "remaining" : detail);
+    if(!terms.length && answerKind && !countQuestion.test(conditions) && detailRequest.test(conditions)){
+      answer = answerKind;
+    }
     if(answer && !terms.length){
       if(!window.text) throw new InterpretationError("filters","你想查哪条日程？");
       answer = "";
@@ -658,7 +666,9 @@
       throw new InterpretationError("window","你想看哪段时间的安排？");
     }
     const plan = {scope,state:finalState,dates:window.dates,duration:window.duration,windowText:window.text,
-      group,category,terms,pinned,unpinned,answer,presentation};
+      group,category,terms,pinned,unpinned,answer,presentation,
+      birthday:terms.length === 1 && (norm(terms[0]) === "生日" || birthdayOwner(terms[0])) ?
+        birthdayReference(conditions) || birthdayReference(terms[0]) : null};
     return {...plan,summary:querySummary(plan)};
   }
   function querySummary({scope,state,dates,duration,windowText,group,category,terms,pinned,unpinned,resultLabel}){
@@ -779,12 +789,45 @@
     if(data?.intent === "lookup") return "lookup";
     return intent(data,input);
   }
+  const nonDetailQuestion = /哪些|哪几|分别|各自|多久一次|相隔|相差|相比|对比|间隔|下一次|下回|下次|哪个先|谁先/;
+  const dateQuestion = "什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几(?:[号日])?|几号|周几|星期几|礼拜几|几点(?:钟)?|什么日期|什么时间";
+  const countdownQuestion = remaining + "(?:多久|多长时间|(?:几|多少)(?:个)?(?:天|日|周|星期))";
+  const detailRequest = new RegExp(dateQuestion + "|" + countdownQuestion + "|多少|多久|哪个(?:分)?组|具体(?:日期|时刻|时间)");
+  const dateQuestions = new RegExp(dateQuestion + "|具体时间|(?:日期|日子|生日)(?:是)?多少");
+  const countdownQuestions = new RegExp(countdownQuestion);
+  const asksForDetail = /[?？]|请问|想知道|告诉我|报一下|查一下|帮我查/;
+  const detailBefore = new RegExp("^(?:" + countdownQuestion + "(?:才|就)?(?:到|是|会)?|(?:" + dateQuestion + ")(?:才|就)?(?:是|在|到|要|会)?)");
+  const detailAfter = new RegExp("(?:" + countdownQuestion + "(?:才|就)?(?:到期|截止|结束|开始|到|过期)?|" +
+    "(?:是(?:在)?|在)?(?:" + dateQuestion + ")(?:到期|截止|结束|开始|过期)?|" +
+    "(?:的?(?:具体)?(?:日期|日子|时间|时刻))?是?多少|(?:离现在|过去了?|已经)多久)$");
+  function localNamedQuery(input, base, groups){
+    if(input.length > 300 || filterView(input) || filterRequest.test(norm(input))) return null;
+    const {rest,message} = queryGroup(input,groups);
+    if(message || nonDetailQuestion.test(rest) || countQuestion.test(rest)) return null;
+    const original = rest.replace(/[？?。！!]+$/g,"").replace(/[呢啊呀]$/,"")
+      .replace(/^(?:请问|请|帮我查(?:一下)?|替我查(?:一下)?|麻烦你?|我想知道|告诉我|查一下)+/,"")
+      .replace(/^(?:(?:在|从)?(?:归档(?:区|里面|里边|里|中|内|的)|已归档)|(?:含|包括)(?:已)?归档)[:：,，]?/,"");
+    if(/^(?:把|如果|假如|要是|新建|新增|添加|记录|安排|修改|删除|取消|将|改[到成期]|归档|置顶)/.test(original)) return null;
+    const question = detailAfter.exec(original) || detailBefore.exec(original);
+    if(!question) return null;
+    const phrase = original.slice(0,question.index) + original.slice(question.index + question[0].length);
+    const subject = phrase.replace(/^(?:距(?:离)?|离)?(?:我(?:的)?(?=上次|上回|最近一次|上一回|上一趟))?(?:上次|上回|最近一次|上一回|上一趟)?/,"")
+      .replace(/^的|的$/g,"");
+    const term = birthdayOwner(subject) ? subject : subject.replace(/^我的/,"");
+    if(term.length < 2 || term.length > 50 || !/^[\p{L}\p{N}_.·+’' -]+$/u.test(term) ||
+       /和|与|以及|或者|红包|多少钱|发多少|^(?:这|那|刚才|上(?:一)?)(?:张|条|次|个|轮)|^(?:我|你|他|她|日程|时间|日期|安排|卡片|[几多]少)$/.test(term) ||
+       timeExpressions(term).length) return null;
+    // A bare “是多少” can ask about many things. A date word or birthday supplies the missing type.
+    if(/^是?多少$/.test(question[0]) && !/生日$/.test(term)) return null;
+    const plan = query({query:{terms:[term]}},input,base,groups);
+    return plan?.answer ? {intent:"query",plan} : null;
+  }
   function namedQuestion(input, terms){
-    if(!terms.length || /(?:哪些|哪几|分别|各自|多久一次|相隔|相差|相比|对比|间隔|下一次|下回|下次)/.test(input)) return "";
+    if(!terms.length || nonDetailQuestion.test(input) || countQuestion.test(input)) return "";
     if(/(?:上次|上回|最近一次|上一回|上一趟)/.test(input) &&
        /什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|多久|多少天|几天|周几|星期几/.test(input)) return "latest";
-    if(/(?:还(?:有|剩)|剩下).*?(?:几|多少)天/.test(input)) return "remaining";
-    if(/(?:什么时候|啥时候|何时|几时|哪(?:一)?[天日]|几月几|几号|周几|星期几|礼拜几|几点|什么日期|具体时间)/.test(input)) return "date";
+    if(countdownQuestions.test(input)) return "remaining";
+    if(dateQuestions.test(input)) return "date";
     if(/(?:多久|过了多少天|过去了多少天|过去多久|已经多少天|已经几天)/.test(input) && !/还有|还剩|到期|截止/.test(input)) return "date";
     return "";
   }
@@ -870,14 +913,24 @@
     const roles = birthdayOwners.filter(([role, names]) => {
       const prefix = role === "self" ? "" : "(?:我的?)?";
       const suffix = "(?:的)?";
-      return new RegExp("(?:^|[，。？！、；：,?!:；和与]|请问|想知道|帮我查(?:一下)?|帮我看(?:一下)?|告诉我|几天(?:到|是)?|什么时候(?:到|是)?|距离|距|离|到|是|查(?:一下)?|看(?:一下)?)" +
-        prefix + "(?:" + names + ")" + suffix + "生日").test(text);
+      return new RegExp("(?:^|[，。？！、；：,?!:；和与]|请问|想知道|帮我查(?:一下)?|帮我看(?:一下)?|告诉我|归档(?:区|里面|里边|里|中|内|的)|几天(?:到|是)?|什么时候(?:到|是)?|距离|距|离|到|是|查(?:一下)?|看(?:一下)?)" +
+        prefix + "(?:" + names + ")" + suffix + "(?:(?:农历|阴历|公历|阳历)(?:的)?)?生日").test(text);
     });
     return roles.length === 1 ? roles[0][0] : "";
   }
+  function birthdayReference(value){
+    const owner = birthdayOwner(value);
+    const calendar = /农历|阴历/.test(value) ? "lunar" : /公历|阳历/.test(value) ? "solar" : "";
+    return owner ? {owner,calendar} : null;
+  }
+  function matchesBirthday(event, reference){
+    if(birthdayOwner(event.title) !== reference.owner) return false;
+    if(reference.calendar === "lunar") return /农历|阴历/.test(event.title);
+    return reference.calendar !== "solar" || !/农历|阴历/.test(event.title);
+  }
   function namedMatches(events, input, terms, matches){
-    const owner = birthdayOwner(input);
-    if(owner) return events.filter(ev => birthdayOwner(ev.title) === owner);
+    const birthday = birthdayReference(input);
+    if(birthday) return events.filter(ev => matchesBirthday(ev,birthday));
     const list = events.filter(ev => matches(ev, terms));
     const subject = norm(terms.join("")).replace(/的/g, "");
     if(!subject || subject === "生日") return list;
@@ -954,5 +1007,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, namedMatches, readNameCandidates, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, streamAnswer};
 });

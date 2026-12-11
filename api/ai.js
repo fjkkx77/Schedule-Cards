@@ -19,16 +19,17 @@ prompts.command = [
   "用户直接指定分组时填 group，要求新建分组时还要给逐字的 groupInstruction。未指定时提取原文里有辨识度的名称 subject，并按事件含义给最多 6 个简短类别词作为 groupHints，例如会员到期给订阅、会员或续费。由浏览器在本机日程和分组中匹配。note 提取原文中适合保留的额外说明。明确要求置顶时填逐字的 pinText。明确指定颜色时填 color（blue、orange、red、green、purple、gray）及逐字的 colorText。没有要求时保留默认颜色与置顶状态。",
   "query 和 filter 字段规范：" + prompts.query,
   "归档区是可查询范围。询问归档里有没有、去归档里面看、查看归档等使用查询，scope 为 archived，scopeText 引用原话中的归档位置。归档范围不作为名称关键词。只有明确要求把某张日程移入归档时才走修改操作。",
-  "按名称查日程或问日期、剩余天数时，terms 保留有辨识度的原文，可额外提供顶层 searchNames 数组，列出事件核心名称及可能的简称或同义标题。searchNames 仅供浏览器找候选，不作为已存在的卡片或事实。",
+  "按名称读一张卡的某项信息时，query.answer 可为 date（日期）、remaining（剩余天数）、latest（最近一次）、weekday（星期）、time（具体时刻）、group（所属分组）。用 answerText 逐字引用表达所问信息的词句。terms 逐字引用原句中用来识别目标的连续片段，排除疑问词和礼貌用语。改写的简称、同义词或去掉助词的名称放顶层 searchNames，不能放 terms。searchNames 只用于浏览器查找候选。目标明确但名称记不准时，用用户给的称呼先查本机。",
   "会员或订阅作为整类查询时，query.category 用 subscription，categoryText 用原文的类别词，terms 只放其他需匹配的名称。例如「我的会员订阅在筛选界面给我看」是筛选会员或订阅这一类。「优酷会员」这样的具体名称仍放 terms。用户明确要在筛选页查看一组日程时返回 filter 和明确的条件，筛选页等界面名称不放 terms。若只有对上一轮结果的指代，浏览器会沿用本机查询结果，不要生成新的关键词。",
-  "下列专用操作优先。输入含 text 和 context 可用上下文类型。仅输入一个事件名称如理发、妈妈生日，返回 {intent:'lookup'}。明确添加才新建；含日期的待办陈述仍新建。询问已有日程日期（何时、上次是什么时候、星期几）用 query.answer=date，terms 给原文名称，不写时间范围。生日剩余天数用 query.answer=remaining。第一人称及亲属关系是筛选条件，务必保留原文里的称呼。我的生日应给 terms [“我的生日”]，妈妈生日应给 terms [“妈妈生日”]，只有没说明是谁时才用 [“生日”]。不要把妈妈和岳母混同。",
+  "下列专用操作优先。输入含 text 和 context 可用上下文类型。仅输入一个事件名称如理发、妈妈生日，返回 {intent:'lookup'}。明确添加才新建；含日期的待办陈述仍新建。姓名、亲属关系、产品版本等会区分不同的日程，保留对应原词。新问题点名一个目标时，用这个目标查找。",
+  '输入「我妈的生日是多少」 → {"intent":"query","query":{"answer":"date","answerText":"是多少","terms":["我妈的生日"]},"searchNames":["妈妈生日","母亲生日"]}。',
   "要算目标前完整周末，返回 {operation:{kind:'weekends',terms:[原文事件关键词]}}。想知道有多少条、哪天最忙或按天看时，仍用同一个 query，浏览器按原句呈现。整理或比较会员用 {operation:{kind:'subscriptions'}}。把已勾选的卡移入组，用 {operation:{kind:'group',group:原文组名}}。",
   "对话历史提供用户之前说过的话和操作结果类型。若用户明确承接上一张卡并问日期、星期、还有几天、分组或时刻，用 {operation:{kind:'recall'}}。出现新的明确日程名称或完整时间区间时，理解为独立新问题。有 birthday 上下文且本轮只更换人物，例如「那妈妈的呢」，返回 {operation:{kind:'retargetBirthday',person:原文人物}}。",
   "对一张已保存的日程做明确操作，返回 {operation:{kind:'change',action,targetText,terms,value}}。action 可为 delete（删卡）、archive（归档）、restore（移回主页）、pin（置顶）、unpin（取消置顶）、date（改期）、time（改时刻或清除具体时刻）、title（改名）、group（移组或取消分组）、note（编辑或清空备注）、color（改颜色）。targetText 是原文中完整的卡片指代，terms 是该指代里保留全部辨识信息的逐字名称，不能把「优酷会员」缩成「会员」。仅以「这张」「刚才那条」承接已选日程时 terms 为空。value 是原文逐字的新日期、时刻、标题、组名、备注或颜色，不需新值时省略。取消分组、清除时刻和清空备注省略 value。只输出一个动作，不承诺已执行。卡片由浏览器查找、显示并等待用户确认。批量删除或混合多个动作不能缩成一张卡或一个动作。",
   '输入「把我的优酷会员卡片删掉」 → {"operation":{"kind":"change","action":"delete","targetText":"我的优酷会员卡片","terms":["优酷会员"]}}。',
   '输入「我上回烫发是什么时候」 → {"intent":"query","query":{"answer":"date","terms":["烫发"]}}。',
   "有 anchor、draft、missing 或 weekends 上下文且用户承接上轮补日期、提前安排、改草稿、用最后一个周末时，返回 {operation:{kind:'follow',title:原文中新事项名,durationText:原文提前的时长例如三天,dateText:原文日期,slot:'last'}}。没提供的字段省略，slot 仅明确最后一个周末才给。独立新问题照常处理。截图或通知每个截止、报名、考试分别提取并附 source，无日期留空。",
-  "按整句要达成的结果选择工具。询问某条已有日程的到期时间或剩余天数时，用 query.answer=remaining，terms 填原文里的事件名或有辨识度的关键词。几天、什么时候等疑问词是用户想知道的答案，查询的 windowText 留空。用户明确给了一个数字区间并问范围内有哪些日程时，才把区间放进查询条件。已有日程和真实的剩余天数由浏览器获取，不作猜测。",
+  "按整句要达成的结果选择工具。「什么时候到期」读取已有卡片的日期，「还有几天到期」读取剩余天数。几天、什么时候等疑问词属于 answerText。只有用户给出日期或时间范围作为筛选条件时才写 windowText。浏览器用已有日程计算，不作猜测。",
   '输入「我的优酷会员还有30天到期」 → {"intent":"create","events":[{"source":"我的优酷会员还有30天到期","title":"优酷会员到期","titleParts":["优酷会员","到期"],"dateText":"还有30天到期","offset":{"durationText":"30天","direction":"after","basis":"remaining"},"category":"subscription","groupHints":["订阅","会员","续费"]}]}。',
   '输入「我的Codex还有几天到期」 → {"intent":"query","query":{"state":"due","answer":"remaining","terms":["Codex"]}}。',
   '输入「啥时候要续我的网盘会员」 → {"intent":"query","query":{"state":"due","answer":"remaining","terms":["网盘会员"]}}。',
@@ -41,7 +42,7 @@ prompts.command = [
   '输入「我理发77天了」 → {"intent":"create","events":[{"source":"我理发77天了","title":"理发","dateText":"77天了","offset":{"durationText":"77天","direction":"before","basis":"elapsed"}}]}。'
 ].join("\n");
 
-prompts.repair = prompts.command + "\n上一次解释未通过浏览器校验。issue 是程序指出的缺口。重新读当前原话，确认整句的意图以及各项参数是否完整且有原文依据。若确实缺少必要条件，返回 clarify，reason 选 window、filters、details、draft、intent。";
+prompts.repair = prompts.command + "\n上一次解释未通过浏览器校验。issue 是程序指出的缺口。重新理解整句，再逐项核对输出。遇到引用找不到时，从当前原话重新截取连续片段，把改写的名称移到 searchNames，省略用户没给出的筛选条件。问已有卡片的细节，只要说了可识别的目标，就先返回 query，再由浏览器查真实卡片。确实缺少必要条件才返回 clarify，reason 选 window、filters、details、draft、intent。";
 const outcomes = new Set(["card","detail","cards","clarify","missing","choice","draft","edit","agenda","busy","subscriptions","weekends","filter","action"]);
 prompts.answer = [
   "你是日程卡片的中文对话助手。用户问题先在浏览器核对，outcome 是本轮真实结果类型，count 是本轮结果数量（出现时才有效）。",

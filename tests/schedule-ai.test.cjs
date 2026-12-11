@@ -163,6 +163,39 @@ test("named date questions distinguish latest records and aggregate searches", (
   assert.throws(()=>ai.query(lookup,"上次染发是哪一天",today,[]));
 });
 
+test("ordinary questions about a named card can be interpreted from the original sentence", () => {
+  const cases = [
+    ["我妈的生日是多少", "我妈的生日", "date", "active"],
+    ["我妈妈生日是几号？", "我妈妈生日", "date", "active"],
+    ["告诉我母亲的生日是哪天", "母亲的生日", "date", "active"],
+    ["哪天是老妈的生日", "老妈的生日", "date", "active"],
+    ["还有多久到妈妈生日", "妈妈生日", "remaining", "active"],
+    ["我的护照什么时候到期", "护照", "date", "active"],
+    ["季度预算评审是几点", "季度预算评审", "date", "active"],
+    ["上次烫发离现在多久", "烫发", "latest", "active"],
+    ["归档里我妈的生日日期是多少", "我妈的生日", "date", "archived"]
+  ];
+  for(const [source,term,answer,scope] of cases){
+    const local = ai.localNamedQuery(source,today,[]);
+    assert.deepEqual([local?.plan.terms[0],local?.plan.answer,local?.plan.scope],[term,answer,scope],source);
+  }
+  for(const source of ["那张卡是哪天","妈妈生日和我的生日分别是哪天","还有几天考四级与六级",
+    "我妈的生日是5月4日","把交报告改到哪一天","未来七天有哪些日程","订阅分组里多少条日程",
+    "妈妈的生日红包发多少","妈妈生日宴多少钱","如果改到妈妈生日是哪天"]){
+    assert.equal(ai.localNamedQuery(source,today,[]),null,source);
+  }
+});
+
+test("the query contract accepts a grounded request for a specific card detail", () => {
+  const source = "给我报一下网盘续费的具体时刻";
+  const query = {terms:["网盘续费"],answer:"time",answerText:"具体时刻"};
+  assert.equal(ai.query({query},source,today,[],true).answer,"time");
+  assert.throws(()=>ai.query({query:{...query,answerText:"几点"}},source,today,[],true),
+    error=>error.code === "evidence");
+  const count = "预算评审共有几条日程";
+  assert.equal(ai.query({query:{terms:["预算评审"],answer:"date",answerText:"共有几条日程"}},count,today,[],true).answer,"");
+});
+
 test("card changes require a grounded action, target and replacement", () => {
   const source = "把我的优酷会员卡片删掉";
   const deletion = {action:"delete",targetText:"我的优酷会员卡片",terms:["优酷"]};
