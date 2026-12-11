@@ -497,7 +497,60 @@ test("archive exclusion in a new query is independent of the subject and other r
   assert.deepEqual(selection.terms,["护照"]);
   const local = ai.localQuery("下周有哪些日程，不要看归档的",today,[]);
   assert.deepEqual([local?.plan.scope,local?.plan.dates],["active",["2026-12-14","2026-12-20"]]);
-  assert.throws(()=>ai.query({query:{terms:["护照"]}},"查护照，排除签证",today,[],true),{code:"filters"});
+  assert.throws(()=>ai.query({query:{terms:["护照"]}},"查护照，排除签证和护照同时出现的记录",today,[],true),{code:"filters"});
+});
+
+test("negated title words narrow the last result and stay separate from its positive terms",()=>{
+  const criteria = {terms:["理发"],scope:"all",group:"数据记录",presentation:"list",dates:["2026-09-01","2026-12-11"]};
+  const ids = new Set(["both","haircut"]);
+  const previous = {matchPlan:criteria,plan:{ids,terms:[],scope:"all"}};
+  for(const source of ["不要包含烫发的","那就不含烫发呢","排除标题含「烫发」的","把烫发的从结果里排除","不希望看到烫发的","别留下烫发的"]){
+    const result = ai.keywordFollow(source,previous);
+    assert.deepEqual(result?.plan.excludeTerms,["烫发"],source);
+    assert.equal(result.plan.ids,ids,source);
+    assert.deepEqual(result.matchPlan.terms,["理发"],source);
+    assert.deepEqual(result.matchPlan.dates,criteria.dates,source);
+    assert.equal(result.matchPlan.group,"数据记录",source);
+  }
+  const excluded = ai.keywordFollow("也不要看染发、烫发的卡片",ai.keywordFollow("不要包含烫发的",previous));
+  assert.deepEqual(excluded.matchPlan.excludeTerms,["烫发","染发"]);
+  const restored = ai.keywordFollow("取消排除烫发",excluded);
+  assert.deepEqual(restored.plan.excludeTerms,["染发"]);
+  assert.deepEqual(restored.plan.terms,["理发"]);
+  assert.equal(restored.plan.ids,undefined);
+  const nextWeek=ai.keywordFollow("下周呢，排除烫发",previous,today,["数据记录"]);
+  assert.deepEqual(nextWeek.plan.dates,["2026-12-14","2026-12-20"]);
+  assert.deepEqual(nextWeek.plan.excludeTerms,["烫发"]);
+  assert.equal(ai.keywordFollow("不要包含烫发的",null).intent,"clarify");
+  assert.equal(ai.keywordFollow("查护照，不包含烫发",previous),null);
+  assert.equal(ai.keywordFollow("不要包含归档的",previous),null);
+  assert.equal(ai.scopeQuery("不要包含归档的",previous).plan.scope,"active");
+  assert.equal(ai.keywordFollow("不要删除包含烫发的",previous),null);
+  assert.equal(ai.keywordFollow("排除没有烫发的",previous).intent,"clarify");
+  assert.deepEqual([...ids],["both","haircut"]);
+});
+
+test("an incorrect positive model keyword cannot reverse the user's explicit exclusion",()=>{
+  const source = "查理发，不要包含烫发的";
+  const plan = ai.query({query:{terms:["理发","烫发"]}},source,today,[],true);
+  assert.deepEqual(plan.terms,["理发"]);
+  assert.deepEqual(plan.excludeTerms,["烫发"]);
+  assert.match(plan.summary,/排除标题含「烫发」/);
+  const date = ai.localQuery("下周有哪些日程，不含烫发",today,[]);
+  assert.deepEqual(date.plan.excludeTerms,["烫发"]);
+  assert.deepEqual(date.plan.dates,["2026-12-14","2026-12-20"]);
+  for(const source of ["查标题叫「不含糖咖啡」的日程","查标题叫不含糖咖啡的日程"]){
+    const literal = ai.query({query:{terms:["不含糖咖啡"]}},source,today,[],true);
+    assert.deepEqual(literal.terms,["不含糖咖啡"]);
+    assert.deepEqual(literal.excludeTerms,[]);
+  }
+  const quoted = ai.keywordFollow("排除「剪发+烫发」或「牙科、补牙」", {plan:{terms:["例子"],scope:"all"}});
+  assert.deepEqual(quoted.plan.excludeTerms,["剪发+烫发","牙科、补牙"]);
+  assert.throws(()=>ai.query({query:{terms:["理发"],excludeTerms:["染发"]}},source,today,[],true),{code:"filters"});
+  assert.throws(()=>ai.query({query:{terms:["理发","烫发"]}},"查理发，不含归档不包含烫发",today,[],true),{code:"filters"});
+  const previous = {plan:{terms:["理发"],scope:"active",presentation:"list"}};
+  assert.deepEqual(ai.refineQuery({query:{terms:["烫发"],excludeTerms:["烫发"]}},
+    "刚才那些不要包含烫发的",today,[],previous).excludeTerms,["烫发"]);
 });
 
 test("a model refinement merges only supported filters grounded in the current message",()=>{

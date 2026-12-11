@@ -25,6 +25,7 @@ prompts.command = [
   "新建日程应给出可直接保存的设置。会员、套餐、付费服务的到期或续费点，category 用 subscription。一般活动不用写 category。若用户直接指定计算口径，再给 dayCount（calendar 或 exclude）和逐字的 dayCountText。明确说还剩 N 天时给 offset.basis=remaining；描述某件事已经过了确切的 N 天时，拿实际事件作标题，给 offset.basis=elapsed、direction=before，并保留完整时长语义。说 N 天后或某月某日到期时保留原文，不当成剩余天数。",
   "用户直接指定分组时填 group，要求新建分组时还要给逐字的 groupInstruction。未指定时提取原文里有辨识度的名称 subject，并按事件含义给最多 6 个简短类别词作为 groupHints，例如会员到期给订阅、会员或续费。由浏览器在本机日程和分组中匹配。note 提取原文中适合保留的额外说明。明确要求置顶时填逐字的 pinText。明确指定颜色时填 color（blue、orange、red、green、purple、gray）及逐字的 colorText。没有要求时保留默认颜色与置顶状态。",
   "query 和 filter 字段规范：" + prompts.query,
+  "含「不要包含、不含、排除、去掉」的标题关键词放 query.excludeTerms，逐字引用被排除的词。terms 只放用户想要找的词。归档和置顶范围仍用 scope 或 pin。对上一轮理发结果说「不要包含烫发的」应为 {operation:{kind:'refineQuery',query:{excludeTerms:['烫发']}}}。浏览器会沿用上一轮名称和其他条件。",
   "归档区是可查询范围。询问归档里有没有、去归档里面看、查看归档等使用查询，scope 为 archived，scopeText 引用原话中的归档位置。归档范围不作为名称关键词。只有明确要求把某张日程移入归档时才走修改操作。",
   "按名称读一张卡的某项信息时，query.answer 可为 date（日期）、remaining（剩余天数）、latest（最近一次）、weekday（星期）、time（具体时刻）、group（所属分组）。用 answerText 逐字引用表达所问信息的词句。terms 逐字引用原句中用来识别目标的连续片段，排除疑问词和礼貌用语。改写的简称、同义词或去掉助词的名称放顶层 searchNames，不能放 terms。searchNames 只用于浏览器查找候选。目标明确但名称记不准时，用用户给的称呼先查本机。",
   "会员或订阅作为整类查询时，query.category 用 subscription，categoryText 用原文的类别词，terms 只放其他需匹配的名称。例如「我的会员订阅在筛选界面给我看」是筛选会员或订阅这一类。「优酷会员」这样的具体名称仍放 terms。用户明确要在筛选页查看一组日程时返回 filter 和明确的条件，筛选页等界面名称不放 terms。若只有对上一轮结果的指代，浏览器会沿用本机查询结果，不要生成新的关键词。",

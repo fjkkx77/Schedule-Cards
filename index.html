@@ -2210,7 +2210,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
         <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
       </div>
       <label class="ai-privacy ai-candidate-setting"><input type="checkbox" id="aiCandidateOptIn" aria-describedby="aiCandidatePrivacy"> 允许用候选标题辅助查找</label>
-      <p class="ai-privacy" id="aiCandidatePrivacy">DeepSeek 接收对话文字、你选的截图和匿名结果摘要。允许后，找不准卡片时还会发送少量候选标题及临时编号。日期、备注和卡片原始编号由浏览器保管。</p>
+      <p class="ai-privacy" id="aiCandidatePrivacy">DeepSeek 接收对话文字、查询条件的类型和你选的截图。允许后，找不准卡片时还会发送少量候选标题及临时编号。日期、备注和卡片原始编号由浏览器保管。</p>
     </div>
     <p id="aiStatus" class="ai-status" role="status"></p>
   </section>
@@ -2350,7 +2350,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=17"></script>
+<script src="schedule-ai.js?v=18"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9717,16 +9717,15 @@ function aiStartTurn(source){
   turn.append(user,assistant);
   aiTurns.append(turn);
   aiWelcome.hidden = true;
-  aiTurn = {source,reply,status,widgets,summary:"",outcome:"",count:undefined,resultContext:old?.resultContext || null};
+  aiTurn = {source,reply,status,widgets,summary:"",outcome:"",resultContext:old?.resultContext || null};
   aiFollowScroll(true);
   return aiTurn;
 }
-function aiPublish(summary, outcome, count, resultContext = null){
+function aiPublish(summary, outcome, resultContext = null){
   const turn = aiTurn;
   const follow = aiAtBottom();
   turn.summary = /[。！？]$/.test(summary) ? summary : summary + "。";
   turn.outcome = outcome;
-  turn.count = count;
   if(outcome !== "clarify") turn.resultContext = resultContext;
   turn.reply.textContent = turn.summary;
   turn.status.textContent = "";
@@ -9762,7 +9761,7 @@ function assistantDraft(title, date, source) {
 function assistantBlock(summary, outcome = "action", count, resultContext){
   aiTurn.widgets.replaceChildren();
   aiStatus.textContent="";
-  aiPublish(summary,outcome,count,resultContext);
+  aiPublish(summary,outcome,resultContext);
   const box = aiEl("div");
   aiTurn.widgets.append(box);
   if(resultContext) aiResultActions(aiTurn.widgets,resultContext,outcome,count);
@@ -10297,7 +10296,6 @@ async function aiRequest(task, payload, controller){
     body:JSON.stringify(Object.assign({task:task}, payload)),
     signal:controller.signal
   });
-  if(task === "answer" && response.ok && response.headers.get("content-type")?.includes("text/event-stream")) return response.body;
   var data;
   try{ data = await response.json(); }catch(e){ throw new Error("当前地址无法连接 AI 服务，请使用正式站重试。"); }
   if(!response.ok){
@@ -10307,7 +10305,6 @@ async function aiRequest(task, payload, controller){
     }
     throw new Error(data.error || "AI 暂时不可用，请重试。");
   }
-  if(task === "answer") throw new Error("流式回复暂时无法使用。");
   return data;
 }
 async function aiReadImage(file){
@@ -10429,7 +10426,8 @@ function aiResultActions(parent,context,outcome,count){
   if(actions.childElementCount) parent.append(actions);
 }
 function aiMatchedContext(cards,summary,matchPlan){
-  const plan = {ids:new Set(cards.map(ev=>ev.id)),terms:[],scope:matchPlan?.scope,summary,input:aiTurn.source,presentation:"list"};
+  const plan = {ids:new Set(cards.map(ev=>ev.id)),terms:[],excludeTerms:matchPlan?.excludeTerms,
+    scope:matchPlan?.scope,summary,input:aiTurn.source,presentation:"list"};
   return {intent:"query",plan,matchPlan:matchPlan || ScheduleAI.withScope({terms:[summary],presentation:"list"}, "all")};
 }
 function aiResultEvents(plan,base){
@@ -10448,7 +10446,7 @@ function aiShowResultFilter(context){
 function aiShowDrafts(drafts){
   aiTurn.widgets.replaceChildren();
   aiPublish(drafts.length === 1 ? "我准备了一条日程，你可以先核对，再保存" :
-    "我整理了 " + drafts.length + " 条日程，你可以选择要保存的草稿","draft",drafts.length);
+    "我整理了 " + drafts.length + " 条日程，你可以选择要保存的草稿","draft");
   aiRenderDrafts(drafts);
   aiFollowScroll(true);
 }
@@ -10466,7 +10464,6 @@ function aiPresentDays(cards,plan,context){
     busiest.map(([day])=>day).join("、") + "的安排最多，各有 " + peak + " 条日程" :
     interval + " 有 " + cards.length + " 条日程，分布在 " + days.size + " 天";
   const box = assistantBlock(summary,kind,cards.length,context);
-  aiTurn.workload = {days:days.size,peak};
   const rows = kind === "busy" ? busiest : days;
   for(const [date,events] of rows){
     const ordered = events.slice().sort((a,b)=>(a.time || "").localeCompare(b.time || ""));
@@ -10552,7 +10549,7 @@ async function aiResolve(data,source,base,local,controller){
   if(legacy && !plan.dates) throw new ScheduleAI.InterpretationError("window");
   if(legacy) plan.presentation = route;
   plan.input = source;
-  let matchPlan = plan;
+  let matchPlan = local?.matchPlan || plan;
   const searchNames = plan.matchedTitles || data.searchNames;
   if(!plan.answer && plan.terms.length && !aiResultEvents(plan,today()).length &&
      !/精确|逐字|包含|不含|完全相同/.test(source)){
@@ -10588,33 +10585,6 @@ async function aiResolve(data,source,base,local,controller){
     aiQueryCards(plan,route === "filter",matchPlan);
   }
 }
-async function aiReply(turn,controller,history){
-  const body = await aiRequest("answer",{text:turn.source,history,outcome:turn.outcome,count:turn.count,workload:turn.workload},controller);
-  const token = "[[核对结果]]", summary = turn.summary;
-  const display = (raw,complete)=>{
-    if(aiPending !== controller || turn.summary !== summary) return;
-    const follow = aiAtBottom();
-    let content = raw;
-    if(!complete){
-      // 等占位符收全，避免显示半截标记。
-      for(let i=token.length-1;i>0;i--){
-        if(content.endsWith(token.slice(0,i))){ content=content.slice(0,-i); break; }
-      }
-    }
-    const parts = content.split(token);
-    if(parts.length > 2 || /[0-9０-９]|\[\[|\]\]|https?:/i.test(parts.join("")) ||
-       complete && parts.length !== 2){
-      turn.reply.textContent = summary;
-      return;
-    }
-    turn.reply.textContent = parts.join(summary).trim() || summary;
-    aiFollowScroll(follow);
-  };
-  turn.status.textContent = "正在生成回复…";
-  const raw = await ScheduleAI.streamAnswer(body,text=>display(text,false));
-  display(raw,true);
-  return raw.includes(token) && raw.length <= 600 ? raw : "";
-}
 async function aiRunOnDevice(turn,source,base,local){
   if(local) await aiResolve({},source,base,local);
   else await assistantLookup(source);
@@ -10630,6 +10600,7 @@ aiRun.addEventListener("click",async function(){
   const statement = ScheduleAI.localStatement(source,base,groups,liveEvents());
   const queryGroups = aiQueryGroups();
   const view = ScheduleAI.filterView(source), previous = aiTurn?.resultContext;
+  const keywordChange = ScheduleAI.keywordFollow(view?.subject || source,previous,base,queryGroups);
   const scope = ScheduleAI.scopeQuery(view?.subject || source,previous);
   const continuation = ScheduleAI.followQuery(view?.subject || source,base,queryGroups,previous);
   const previousScope = (previous?.matchPlan || previous?.plan)?.scope;
@@ -10641,7 +10612,7 @@ aiRun.addEventListener("click",async function(){
   const resolvedName = named && (named.plan.birthday || aiNamedEvents(named.plan,base).hasTitleMatch);
   const local = view && !view.subject ?
     (previous ? {view:previous} : {message:"请先查一组日程，或告诉我你想在筛选页看什么。"}) :
-    scope || (repeat ? {intent:"query",plan:{...(previous.matchPlan || previous.plan)}} : null) ||
+    keywordChange || scope || (repeat ? {intent:"query",plan:{...(previous.matchPlan || previous.plan)}} : null) ||
     continuation ||
     ScheduleAI.localQuery(view?.subject || source,base,queryGroups,!!view) ||
     (resolvedName || !connected ? named : null) ||
@@ -10651,7 +10622,8 @@ aiRun.addEventListener("click",async function(){
   aiText.value = aiStatus.textContent = "";
   aiFitInput();
   if(matchMedia("(pointer:coarse)").matches) aiText.blur();
-  if(!connected || scope && local === scope || continuation && local === continuation || repeat || resolvedName && local === named){
+  if(!connected || keywordChange && local === keywordChange || scope && local === scope ||
+     continuation && local === continuation || repeat || resolvedName && local === named){
     await aiRunOnDevice(turn,source,base,local);
     return;
   }
@@ -10687,11 +10659,8 @@ aiRun.addEventListener("click",async function(){
       }
     }
     if(aiPending !== controller || controller.signal.aborted) return;
-    const remembered = {text:source,outcome:turn.outcome};
-    aiHistory.push(remembered);
+    aiHistory.push({text:source,outcome:turn.outcome});
     aiFollowScroll(true);
-    remembered.reply = await aiReply(turn,controller,history);
-    if(aiPending === controller) turn.status.textContent = "";
   }catch(error){
     if(aiPending !== controller) return;
     if(turn.summary) turn.reply.textContent = turn.summary;
@@ -10703,8 +10672,7 @@ aiRun.addEventListener("click",async function(){
       aiPublish(error.message === ScheduleAI.repairReasons[error.code] ? message : error.message,"clarify");
       aiHistory.push({text:source,outcome:"clarify"});
     }else{
-      aiRetry(turn,turn.summary ? "已显示本机核对结果。流式回复暂未完成。" :
-        error instanceof TypeError ? "连接失败，请检查网络后重试。" : error.message);
+      aiRetry(turn,error instanceof TypeError ? "连接失败，请检查网络后重试。" : error.message);
     }
   }finally{ aiFinish(controller); }
 });
@@ -10748,7 +10716,7 @@ function aiSaveDrafts(drafts){
   assistantState = saved.length === 1 ? {id:saved[0].id,anchor:saved[0].date} : {};
   aiTurn.widgets.replaceChildren();
   aiPublish((saved.length === 1 ? "已保存「" + saved[0].title + "」" : "已保存 " + saved.length + " 条日程") +
-    (saved.length < drafts.length ? "，已跳过重复日程" : ""), "action", saved.length);
+    (saved.length < drafts.length ? "，已跳过重复日程" : ""), "action");
   assistantShowCards(aiTurn.widgets,saved,[],null,true);
 }
 function aiApplyDraft(draft){
@@ -10930,6 +10898,7 @@ function aiCountdownAnswer(ev, base){
 }
 function aiMatches(ev, t, plan){
   if(plan.ids && !plan.ids.has(ev.id)) return false;
+  if(plan.excludeTerms?.length && plan.excludeTerms.some(term=>ScheduleAI.norm(ev.title || "").includes(term))) return false;
   if(plan.category === "subscription" && !ScheduleAI.isSubscription(ev)) return false;
   var archived = isArchived(ev);
   if((plan.scope === "active" && archived) || (plan.scope === "archived" && !archived)) return false;

@@ -451,7 +451,7 @@
   const scopeRead = "(?:看(?:看|一下)?|查(?:找|一下)?|显示|展示|列出|浏览)";
   const excludeArchive = new RegExp([
     "(?:未|没(?:有)?|尚未)归档(?:的)?" + archiveItems + "?",
-    "(?:(?:先)?(?:不|不要(?:再)?|别(?:再)?|不想|不用)" + scopeRead + "|(?:先)?(?:排除|去掉|跳过|过滤掉|不(?:含|包含|包括)))" + archivedItems,
+    "(?:(?:先)?(?:不|不要(?:再)?|别(?:再)?|不想|不用)" + scopeRead + "|(?:先)?(?:排除|去掉|跳过|过滤掉|不(?:要)?(?:包含|包括|含有|含)))" + archivedItems,
     "(?:把)?(?:已)?归档(?:的" + archiveItems + "?|" + archiveItems + ")(?:就)?(?:先)?(?:不看|别看|不要(?:看)?|排除|去掉|跳过)",
     "(?:只|仅)" + scopeRead + "?(?:主页|首页)(?:上|里)?(?:的)?" + archiveItems + "?"
   ].join("|"));
@@ -474,6 +474,87 @@
       /正数|已累计|累计/.test(input) ? "up" : /倒数|到期|截止/.test(input) ? "due" : "";
     const unpinned = /未置顶|不置顶|没(?:有)?置顶/.test(input);
     return {scope:sourceScope(input),state,unpinned,pinned:!unpinned && /置顶/.test(input)};
+  }
+  const quotedKeyword = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"|'[^']*'/g;
+  const exclusionOperator = /(?:不要(?:再)?|别(?:再)?|不(?:想|希望|需要|用)?)(?:包含|包括|含有|带有|含|看(?:到|见)?|显示|展示|查找|查|列出|列|算(?:上|进去)?|出现|留下|保留)|(?:排除|去掉|剔除|过滤掉)(?:包含|包括|带有|含有|含)?/;
+  const literalTitlePrefix = /(?:叫(?:作|做)?|名为|题为|名字是|标题是|名称为)$/;
+  const archiveExclusionHead = new RegExp("^(?:" + excludeArchive.source + ")");
+  const postfixExclusion = /^(?:把|将)(.+?)(?:从(?:结果|列表)里)?(?:去掉|剔除|排除|过滤掉)$/;
+  const outsideQuotes = text=>text.replace(quotedKeyword,part=>" ".repeat(part.length));
+  function splitKeywords(text,separator){
+    const parts = [];
+    let from = 0;
+    for(const match of outsideQuotes(text).matchAll(separator)){
+      parts.push(text.slice(from,match.index));
+      from = match.index + match[0].length;
+    }
+    return [...parts,text.slice(from)];
+  }
+  function exclusionWords(raw){
+    const phrase = raw.replace(/^(?:(?:标题|名称)(?:中|里)?)?(?:包含|含有|带有|含)/,"");
+    const terms = splitKeywords(phrase,/、|或者|以及|或|和/g);
+    if(!terms.length || terms.length > 8 || /同时|都(?:含|有)|其中一个/.test(outsideQuotes(phrase))) return [];
+    const words = terms.map(rawTerm=>{
+      const term = rawTerm.replace(/[吧呢呀啊吗]$/,"").replace(/的(?:卡片|日程|事项|记录)?$/,"");
+      const quoted = /^[「『“"'](.+)[」』”"']$/.exec(term);
+      if(quoted) return quoted[1].length <= 50 ? quoted[1] : "";
+      if(!/^[\p{L}\p{N}_.+&-]{1,50}$/u.test(term) ||
+         /(?:分组|归档|置顶|到期当天|以外|之外)$|^(?:这|那|它|刚才|全部|所有)(?:些|条|张|组)?$/.test(term) ||
+         /^(?:没有|没带|未含|不带)/.test(term) || timeExpressions(term).length) return "";
+      return term;
+    });
+    return words.every(Boolean) ? words : [];
+  }
+  function keywordExclusions(input){
+    const terms = [];
+    let invalid = false;
+    const clauses = splitKeywords(norm(input).replace(/[?!。！？]+$/g,""),/[,，;；。]/g);
+    const remaining = clauses.map(clause=>{
+      const visible = outsideQuotes(clause);
+      const marker = exclusionOperator.exec(visible);
+      if(!marker || archiveFollow.test(visible)) return clause;
+      const start = visible.slice(0,marker.index);
+      if(literalTitlePrefix.test(start) || /(?:取消|撤销|不|不要|别)$/.test(start)) return clause;
+      const archive = archiveExclusionHead.exec(visible.slice(marker.index));
+      if(archive){
+        const rest = visible.slice(marker.index+archive[0].length);
+        if(exclusionOperator.test(rest) || /^(?:和|与|或|以及|、)/.test(rest)) invalid = true;
+        return clause;
+      }
+      // Reject a second directive in the same clause until its boundary is explicit.
+      const postfix = postfixExclusion.exec(clause);
+      const tail = postfix?.[1] || clause.slice(marker.index+marker[0].length);
+      const extracted = exclusionOperator.test(outsideQuotes(tail)) ? [] : exclusionWords(tail);
+      if(!extracted.length) invalid = true;
+      terms.push(...extracted);
+      return postfix ? "" : clause.slice(0,marker.index);
+    }).filter(Boolean).join("，");
+    return {terms:[...new Set(terms)],remaining,invalid};
+  }
+  function keywordFollow(input,previous,base,groups){
+    if(input.length > 300) return null;
+    const source = norm(input).replace(/[?!。！？]+$/g,"");
+    const current = previous?.matchPlan || previous?.plan;
+    const undo = /^(?:(?:那|就|请|帮我)+)?(?:取消|撤销|不再)排除(.+)$/.exec(source);
+    const parsed = undo ? {terms:exclusionWords(undo[1]),remaining:"",invalid:false} : keywordExclusions(source);
+    if(!undo && !parsed.terms.length && !parsed.invalid) return null;
+    const rest = parsed.remaining
+      .replace(/^(?:(?:那(?:就)?|就|请|帮我|我|先|也|再|这次|这回|刚才(?:的)?(?:结果|那组|那些)?)[，,]?)*/,"")
+      .replace(/^(?:其他|其余)(?:条件)?(?:都)?(?:照旧|不变)$/,"");
+    const scoped = rest ? scopeQuery(rest,previous) : null;
+    const followed = rest && base && !scoped ? followQuery(rest,base,groups,previous) : null;
+    if(rest && !scoped && !followed) return null;
+    if(followed?.message) return followed;
+    if(parsed.invalid || !parsed.terms.length) return {intent:"clarify",message:"请告诉我要排除哪几个标题词，例如「不包含烫发」。"};
+    if(!current && !scoped) return {intent:"clarify",message:"你想从哪组日程里调整排除条件？"};
+    const before = current?.excludeTerms || [];
+    const exclusions = undo ? before.filter(term=>!parsed.terms.includes(term)) : [...new Set([...before,...parsed.terms])];
+    const criteria = {...(followed?.plan || current || scoped.plan),excludeTerms:exclusions,answer:""};
+    if(scoped) criteria.scope = scoped.plan.scope;
+    const matchPlan = {...criteria,summary:querySummary(criteria)};
+    const ids = previous?.plan?.ids;
+    const plan = ids && !undo && !scoped && !followed ? {...matchPlan,ids,terms:[]} : matchPlan;
+    return {intent:"query",plan,matchPlan};
   }
   const subscriptionWords = /会员(?:(?:和|与|及|或|、)?订阅|服务|续费)?|订阅(?:会员|服务|续费)?|续费/;
   const subscriptionLabel = new RegExp("^(?:" + subscriptionWords.source + ")(?:的)?(?:日程|事项|卡片|记录)?$");
@@ -603,10 +684,16 @@
     const subject = filterView(input)?.subject || input;
     const groupRef = queryGroup(subject,groups);
     if(groupRef.message) throw new InterpretationError("filters",groupRef.message);
-    const conditions = groupRef.rest;
+    const excluded = keywordExclusions(groupRef.rest);
+    if(excluded.invalid || Array.isArray(q?.excludeTerms) &&
+       q.excludeTerms.some(term=>typeof term !== "string" || !excluded.terms.includes(norm(term)))){
+      throw new InterpretationError("filters","请明确要排除的标题词语。");
+    }
+    const conditions = excluded.terms.length ? excluded.remaining : groupRef.rest;
     const excludesArchived = excludeArchive.test(conditions);
     const otherConditions = conditions.replace(new RegExp(excludeArchive.source,"g"),"");
-    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true || /排除|除了|或者|或是|不要(?:显示|看|查|列)|不含到期当天/.test(otherConditions)){
+    if(!q || typeof q !== "object" || Array.isArray(q) || q.unsupported === true ||
+       /排除|除了|或者|或是|不要|不(?:想|希望|需要)|不含到期当天|(?:^|[,，。；]|请|先|再|就)别/.test(outsideQuotes(otherConditions))){
       throw new InterpretationError("filters","请先说清这次要查的一组条件，我可以按日期、分组或卡片状态查找。");
     }
     const get = (v, max, source = input) => {
@@ -683,13 +770,13 @@
     if((presentation === "busy" || presentation === "agenda") && !window.dates){
       throw new InterpretationError("window","你想看哪段时间的安排？");
     }
-    const plan = {scope,state:finalState,dates:window.dates,duration:window.duration,windowText:window.text,
+    const plan = {scope,state:finalState,dates:window.dates,duration:window.duration,windowText:window.text,excludeTerms:excluded.terms,
       group,category,terms,pinned,unpinned,answer,presentation,
       birthday:terms.length === 1 && (norm(terms[0]) === "生日" || birthdayOwner(terms[0])) ?
         birthdayReference(conditions) || birthdayReference(terms[0]) : null};
     return {...plan,summary:querySummary(plan)};
   }
-  function querySummary({scope,state,dates,duration,windowText,group,category,terms,pinned,unpinned,resultLabel}){
+  function querySummary({scope,state,dates,duration,windowText,group,category,terms,excludeTerms,pinned,unpinned,resultLabel}){
     const labels = [];
     const stateLabels = {due:"倒数到期",up:"正数",overdue:"已过期"};
     if(resultLabel) labels.push(resultLabel);
@@ -699,12 +786,17 @@
     if(group) labels.push("分组 " + group);
     if(category === "subscription") labels.push("会员或订阅");
     if(terms.length) labels.push(terms.join("、"));
+    if(excludeTerms?.length) labels.push("排除标题含「" + excludeTerms.join("」、「") + "」");
     if(pinned || unpinned) labels.push(unpinned ? "未置顶" : "已置顶");
     return labels.join(" · ") || "全部未归档日程";
   }
   function localQuery(input, base, groups, inFilter = false){
     if(input.length > 300) return null;
-    const ref = queryGroup(input,groups), times = timeExpressions(ref.rest);
+    const ref = queryGroup(input,groups);
+    const excluded = keywordExclusions(ref.rest);
+    if(excluded.invalid) return null;
+    if(excluded.terms.length) ref.rest = excluded.remaining;
+    const times = timeExpressions(ref.rest);
     const category = subscriptionWords.exec(ref.rest)?.[0];
     const hasSubject = !!(ref.group || ref.message || category);
     const conciseRange = times.length === 1 && relativeWindow.test(times[0]);
@@ -806,6 +898,7 @@
       throw new InterpretationError("filters","请说一下你想改变的筛选条件，或直接说要换查的日程。");
     }
     const delta = {};
+    if(changed.excludeTerms.length) delta.excludeTerms = [...new Set([...(current.excludeTerms || []),...changed.excludeTerms])];
     if(changed.group) delta.group = changed.group;
     if(excludeArchive.test(text) || includeArchive.test(text) || onlyArchive.test(text)) delta.scope = changed.scope;
     if(changed.pinned || changed.unpinned) Object.assign(delta,{pinned:changed.pinned,unpinned:changed.unpinned});
@@ -1101,5 +1194,5 @@
       reader.releaseLock();
     }
   }
-  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
+  return {date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });
