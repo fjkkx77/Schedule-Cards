@@ -5628,6 +5628,7 @@ document.getElementById("sOn").addEventListener("click", function(){
     notify("同步码格式不对", "要 8~64 位，只能用字母、数字、- 和 _。");
     return;
   }
+  readSnapshots = Object.create(null);
   sync.on = true; sync.code = v; sync.version = 0;
   delete sync.scVersion;               /* 换了同步码，短期那份的版本号也作废，等第一次同步重新拿 */
   delete sync.gsVersion;               /* 分组名册那份同理 */
@@ -6219,6 +6220,36 @@ function syncIdle(){
   var w = syncIdleWaiters; syncIdleWaiters = [];
   w.forEach(function(res){ res(); });
 }
+/* 每个分区只保留一份独立的云端快照。未变仍参与逐条合并，换码和刷新不复用旧数据。 */
+var readSnapshots = Object.create(null);
+async function readSpace(space){
+  var id = sync.code, prev = readSnapshots[space];
+  if(prev && prev.id !== id) prev = null;
+  var url = "/api/sync?" + (space ? "space=" + space + "&" : "") + "code=" + encodeURIComponent(id);
+  if(prev) url += "&known=" + prev.version + "-" + prev.updatedAt;
+  var r = await timedFetch(url, {cache:"no-store"});
+  if(r.status === 404 || (space === "groups" && r.status === 400)) return null;
+  var data = await r.json();
+  if(!sync.on || id !== sync.code) throw new Error("同步码已更换");
+  if(r.status !== 200 || !data || !data.ok) throw new Error((data && data.error) || ("读取失败 " + r.status));
+  if((data.space || "") !== space) {
+    if(space) return null;
+    throw new Error("数据分区不匹配");
+  }
+  if(data.unchanged === true){
+    if(!prev || data.version !== prev.version || data.updatedAt !== prev.updatedAt || data.doc){
+      delete readSnapshots[space];
+      throw new Error("同步版本不匹配");
+    }
+    data.doc = {events:JSON.parse(prev.text)};
+  }else{
+    if(!Number.isSafeInteger(data.version) || data.version < 0 || !data.doc || !Array.isArray(data.doc.events))
+      throw new Error("同步数据不完整");
+    readSnapshots[space] = data.version > 0 && Number.isSafeInteger(data.updatedAt) && data.updatedAt > 0
+      ? {id:id, version:data.version, updatedAt:data.updatedAt, text:JSON.stringify(data.doc.events)} : null;
+  }
+  return data;
+}
 async function syncNow(){
   if(!sync.on || !sync.code){ syncIdle(); return; }
   if(syncBusy){ syncAgain = true; return; }      /* 正在同步就排队，避免并发写 */
@@ -6231,11 +6262,8 @@ async function syncNow(){
     var gsWait = gsBroken ? Promise.resolve(null)
       : gsFetch().then(function(d){ return {doc: d}; }, function(e){ return {err: e}; });
 
-    var r = await timedFetch("/api/sync?code=" + encodeURIComponent(sync.code), {cache:"no-store"});
-    if(r.status === 404){ setSync("unsupported"); return; }
-    var data = await r.json();
-    if(!data.ok) throw new Error(data.error || ("读取失败 " + r.status));
-
+    var data = await readSpace("");
+    if(!data){ setSync("unsupported"); return; }
     var remote = (data.doc && data.doc.events) || [];
 
     /* 名册要赶在日程之前落地，和日程在同一次重画里生效：另一台设备「删除分组 / 改名」时，日程先到、名册后到的话，
@@ -6327,11 +6355,8 @@ async function pushDoc(events, baseVersion, space, leaving){
 /* ---- 分组名册的同步：同一个同步码，服务端 space=groups 那一份。合并规则和日程一样（按 id + updatedAt） ---- */
 /* 读回云端那份。null = 这个地址 / 这版服务端没有这个分区（安静跳过）；真出错才抛 */
 async function gsFetch(){
-  var r = await timedFetch("/api/sync?space=groups&code=" + encodeURIComponent(sync.code), {cache:"no-store"});
-  if(r.status === 404 || r.status === 400) return null;   /* 400：旧版服务端不认识 groups 这个分区（部署有先后） */
-  var data = await r.json();
-  if(!data.ok) throw new Error(data.error || ("分组名单读取失败 " + r.status));
-  if(data.space !== "groups") return null;                /* 更老的服务端会忽略 space、把日程还回来，不能当名册用 */
+  var data = await readSpace("groups");
+  if(!data) return null;
   return {version: data.version || 0, items: gsClean(data.doc && data.doc.events)};
 }
 /* 把云端的并进本地名册；有变化返回 true（调用方负责重画） */
@@ -8378,12 +8403,8 @@ SHEETS.push({mask: askMask, sheet: document.getElementById("askSheet"), close: f
 
 /* ---- 同步：同一个同步码，服务端 space=short 那一份。合并规则和日程完全一样（按 id + updatedAt） ---- */
 async function syncShort(){
-  var r = await timedFetch("/api/sync?space=short&code=" + encodeURIComponent(sync.code), {cache:"no-store"});
-  if(r.status === 404) return;
-  var data = await r.json();
-  if(!data.ok) throw new Error(data.error || ("短期倒计时读取失败 " + r.status));
-  /* 服务端还是旧版时它会忽略 space、把**日程**数据还回来——不核对就会把两份数据搅在一起 */
-  if(data.space !== "short") return;
+  var data = await readSpace("short");
+  if(!data) return;
   var remote = (data.doc && data.doc.events) || [];
   var before = fingerprint(sc.items);
   var merged = mergeEvents(sc.items, remote);

@@ -44,6 +44,7 @@ async function redis(command){
     throw new Error("存储服务返回 " + r.status + " " + t.slice(0, 200));
   }
   const j = await r.json();
+  if (j.error || !Object.prototype.hasOwnProperty.call(j, 'result')) throw new Error('云端读取失败');
   return j.result;
 }
 
@@ -83,6 +84,25 @@ function send(res, status, obj){
   res.end(JSON.stringify(obj));
 }
 
+// SyncClient 1.3.0：未携带完整快照标记的旧客户端始终读取原格式。
+// 保持同一个 Redis 请求。仅比较既有 JSON 的固定前缀，其他格式退回完整读取。
+const READ_IF_CHANGED = [
+  "local v = redis.call('GET', KEYS[1])",
+  "if not v then return false end",
+  "local a,b = string.match(v, '^{\"version\":(%d+),\"updatedAt\":(%d+),')",
+  "if a == ARGV[1] and b == ARGV[2] then return 'same' end",
+  "return v"
+].join('\n');
+async function readSnapshot(run, key, known) {
+  const tag = typeof known === 'string' && /^([1-9]\d{0,15})-([1-9]\d{0,15})$/.exec(known);
+  const val = await run(tag ? ['EVAL', READ_IF_CHANGED, '1', key, tag[1], tag[2]] : ['GET', key]);
+  if (tag && val === 'same') {
+    return { unchanged: true, version: Number(tag[1]), updatedAt: Number(tag[2]) };
+  }
+  if (val !== null && (typeof val !== 'string' || !val)) throw new Error('云端读取异常');
+  return { val };
+}
+
 module.exports = async (req, res) => {
   try{
     if(req.method === "OPTIONS"){ res.status(204); res.end(); return; }
@@ -99,11 +119,15 @@ module.exports = async (req, res) => {
       const space = cleanSpace(req.query && req.query.space);
       if(space === null) return send(res, 400, { ok: false, error: "不认识的 space" });
 
-      const val = await redis(["GET", keyOf(code, space)]);
+      const result = await readSnapshot(redis, keyOf(code, space), req.query.known);
+      if (result.unchanged) return send(res, 200, { ok: true, space, ...result });
+      const val = result.val;
       if(!val) return send(res, 200, { ok: true, space, version: 0, doc: { events: [] }, empty: true });
 
       let parsed;
-      try{ parsed = JSON.parse(val); }
+      try{ parsed = JSON.parse(val);
+        if (!Number.isSafeInteger(parsed.version) || !Array.isArray(parsed.events)) throw new Error('invalid');
+      }
       catch(e){ return send(res, 500, { ok: false, error: "服务端数据损坏" }); }
       return send(res, 200, {
         ok: true,
