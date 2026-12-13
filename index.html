@@ -1703,10 +1703,46 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-chat-open #aiHeading{flex:1;min-width:0}
 #aiNewChat{flex:none;min-height:44px;background:transparent;color:var(--text-2)}
 #aiChat{width:min(100%,760px);max-width:none;padding-top:10px;padding-bottom:20px}
-#aiWelcome{padding:clamp(28px,11vh,108px) 0 20px;text-align:center}
-#aiWelcome h3{margin:0 0 18px;font-size:clamp(23px,5vw,34px);letter-spacing:-.025em}
-#aiExamples{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
-#aiExamples .ai-entry{min-height:44px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+#aiWelcome{max-width:32rem;margin:auto;padding:clamp(14px,7dvh,80px) 0 12px;text-align:center}
+.ai-mark{width:clamp(56px,9dvh,76px);display:block;margin:auto;filter:drop-shadow(0 6px 10px #386dda28)}
+#aiWelcome h3{margin:12px 0 5px;font-size:clamp(23px,4vw,32px);letter-spacing:-.035em}
+#aiHint{font-size:14px;color:var(--text-2);margin:0 0 clamp(18px,4dvh,32px);line-height:1.65}
+#aiExamples{display:grid;gap:9px}
+#aiExamples .ai-entry{display:flex;align-items:center;text-align:left;gap:10px;padding:12px 15px;min-height:54px;
+  font-size:15px;font-weight:550;white-space:normal;border-radius:16px;color:var(--text);
+  background:var(--surface);box-shadow:0 2px 6px #26477806}
+#aiExamples .ai-entry:before{content:attr(data-kind);font-weight:650;font-size:12px;color:var(--lsw-pin-fg);min-width:3.2em}
+#aiExamples .ai-entry:after{content:"";width:7px;height:7px;border:solid var(--text-3);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-inline-start:auto;flex:none}
+#aiThreads{display:grid;gap:4px;min-width:0}
+#aiThreads[hidden],#aiPrevious[hidden]{display:none}
+#aiTopic{width:100%;display:flex;gap:8px;align-items:center;border:0;border-radius:14px;padding:6px 12px;background:var(--surface-2);min-height:44px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+#aiTopic span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#aiTopic b{font-weight:650;color:var(--lsw-pin-fg);flex:none}
+#aiPrevious{overflow-y:auto;overscroll-behavior:contain;max-height:min(26dvh,220px);display:grid;gap:4px;padding:2px}
+#aiPrevious button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:14px;text-align:left;
+  color:var(--text);background:var(--surface);border:0;border-radius:12px;padding:9px 12px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+#aiPrevious small{color:var(--text-2);flex:none}
+.ai-reply-byline{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap}
+.ai-reply-byline:before{content:"";width:16px;height:16px;border-radius:6px;background:linear-gradient(150deg,#49bbfa,#3479ed 60%,#795ee6)}
+.ai-reference{font-size:12px;font-weight:500}
+.ai-distribution{font-size:13px;color:var(--text-2);font-weight:500}
+.ai-chat-open .ai-turn .ai-reply-components>.ai-tools{display:flex;flex-wrap:wrap}
+.ai-chat-open .ai-turn .ai-reply-components>.ai-tools>.btn{flex:1 1 auto;padding-inline:8px;min-width:0}
+.ai-chat-open .ai-turn .ai-result-set .sr-sub{line-height:1.45}
+.ai-reference:last-child{margin-inline-start:auto}
+.ai-chat-open .ai-compose{border-radius:22px;box-shadow:0 4px 20px #234d7d10}
+.ai-chat-open .ai-message-user{background:color-mix(in srgb,var(--surface) 91%,#558fff);border-color:transparent}
+.ai-reply-components>.ai-tools{gap:5px}
+.ai-reply-components>.ai-tools .btn{background:var(--surface-2);color:var(--text-2);font-size:13px;border-radius:12px;padding:7px 12px}
+.ai-reply-components>.ai-tools .btn:first-child{color:var(--lsw-pin-fg);background:var(--surface)}
+.ai-chat-open .ai-result-set{padding:0;min-width:0}
+.ai-chat-open .ai-result-set>.sr-sec{margin:0}
+.ai-chat-open .ai-reply-components>*{min-width:0}
+.ai-chat-open .ai-turn{grid-template-columns:minmax(0,1fr)}
+.ai-chat-open .ai-turn,.ai-chat-open .ai-reply-components>.ai-tools{animation:aiRise .22s ease-out}
+@keyframes aiRise{from{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){.ai-chat-open .ai-turn,.ai-chat-open .ai-reply-components>.ai-tools{animation:none}}
+@media(max-height:520px){#aiWelcome{padding-top:6px}.ai-mark{display:none}#aiWelcome h3{margin-top:2px}#aiHint{margin-bottom:10px}#aiPrevious{max-height:20dvh}}
 #aiTurns{display:grid;gap:25px;min-width:0}
 .ai-turn{display:grid;gap:15px;min-width:0}
 .ai-message-user{justify-self:end;max-width:min(88%,590px);margin:0;padding:10px 15px;background:var(--surface);border:1px solid var(--line);border-radius:18px 18px 4px 18px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -2180,11 +2216,18 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
   <div class="sr-list" id="srList">
     <div class="sr-in" id="aiChat" hidden>
       <div id="aiWelcome">
-        <h3>问问你的日程</h3>
+        <svg class="ai-mark" viewBox="0 0 74 74" aria-hidden="true" fill="none">
+          <defs><linearGradient id="aiSky" x2=".9" y2="1"><stop stop-color="#51b8fd"/><stop offset=".65" stop-color="#3677ec"/><stop offset="1" stop-color="#655ade"/></linearGradient></defs>
+          <rect x="6" y="6" width="62" height="62" rx="20" fill="url(#aiSky)"/>
+          <g stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M35 51H26a6 6 0 0 1-6-6V29a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v5M28 19v8m16-8v8M21 33h30"/></g>
+          <path d="M46 36q2 9 11 11-9 2-11 11-2-9-11-11 9-2 11-11" fill="white"/>
+        </svg>
+        <h3>今天想查什么？</h3>
+        <p id="aiHint">可以接着上文问，也可以随时换个话题。</p>
         <div id="aiExamples">
-          <button type="button" class="ai-entry">我的生日还有几天？</button>
-          <button type="button" class="ai-entry">下周有哪些日程？</button>
-          <button type="button" class="ai-entry">整理一下我的会员订阅</button>
+          <button type="button" class="ai-entry" data-kind="安排">下周有哪些日程？</button>
+          <button type="button" class="ai-entry" data-kind="倒计时">我的生日还有几天？</button>
+          <button type="button" class="ai-entry" data-kind="整理">整理一下我的会员订阅</button>
         </div>
       </div>
       <div id="aiTurns" role="log" aria-label="对话记录" aria-live="polite"></div>
@@ -2192,6 +2235,10 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
     <div class="sr-in" id="srIn"></div>
   </div>
   <section id="aiPanel" class="ai-panel" aria-label="发送消息" hidden>
+    <div id="aiThreads" hidden>
+      <button id="aiTopic" type="button" aria-controls="aiPrevious" aria-expanded="false"></button>
+      <div id="aiPrevious" role="group" aria-label="选择要继续查询的结果" hidden></div>
+    </div>
     <div class="ai-compose">
       <label class="ai-sr-only" for="aiText">消息</label>
       <textarea id="aiText" rows="1" maxlength="6000" autocomplete="off" spellcheck="false" placeholder="问日程，或告诉我要安排什么"></textarea>
@@ -2210,7 +2257,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
         <button type="button" id="aiForgetKey" class="btn" hidden>清除密钥</button>
       </div>
       <label class="ai-privacy ai-candidate-setting"><input type="checkbox" id="aiCandidateOptIn" aria-describedby="aiCandidatePrivacy"> 允许用候选标题辅助查找</label>
-      <p class="ai-privacy" id="aiCandidatePrivacy">DeepSeek 接收对话文字、查询条件的类型和你选的截图。允许后，找不准卡片时还会发送少量候选标题及临时编号。日期、备注和卡片原始编号由浏览器保管。</p>
+      <p class="ai-privacy" id="aiCandidatePrivacy">DeepSeek 接收你的对话文字、最多 16 组查询的条件类型和数量，以及你选的截图。允许后可分批比对候选标题和临时编号，每批最多 32 个，每轮最多 4 批。卡片日期、备注和原始编号留在本机。</p>
     </div>
     <p id="aiStatus" class="ai-status" role="status"></p>
   </section>
@@ -2350,7 +2397,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=18"></script>
+<script src="schedule-ai.js?v=19"></script>
+<script src="dialogue.js?v=1"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -9724,6 +9772,81 @@ function aiAtBottom(){
 function aiFollowScroll(follow){
   if(follow && srAssistant) srList.scrollTop = srList.scrollHeight;
 }
+// Result history lives only in this conversation. Never send the stored plans or IDs.
+let aiFrames=[], aiSequence=0;
+const aiTopics=document.getElementById("aiThreads"),aiTopic=document.getElementById("aiTopic"),aiPrevious=document.getElementById("aiPrevious");
+function aiHidePrevious(){
+  aiPrevious.hidden=true;
+  aiTopic.setAttribute("aria-expanded","false");
+}
+function aiUpdateTopics(){
+  aiHidePrevious();
+  aiPrevious.replaceChildren();
+  const current=aiFrames.at(-1);
+  aiTopics.hidden=!current||!aiKeyBox.hidden;
+  if(!current)return;
+  aiTopic.replaceChildren(aiEl("span","","第 "+current.number+" 组 · "+current.summary),aiEl("b","","最近结果  ▾"));
+  for(const frame of aiFrames.slice().reverse()){
+    const button=aiButton("","",()=>{
+      aiHidePrevious();
+      aiRecallFrame(frame);
+      aiText.focus({preventScroll:true});
+    });
+    button.append(aiEl("span","","第 "+frame.number+" 组 · "+frame.summary),aiEl("small","",frame.ids.length+" 条"));
+    aiPrevious.append(button);
+  }
+}
+aiTopic.addEventListener("click",()=>{
+  if(aiPrevious.hidden){
+    aiPrevious.hidden=false;
+    aiPrevious.scrollTop=0;
+    aiTopic.setAttribute("aria-expanded","true");
+  }else aiHidePrevious();
+});
+aiText.addEventListener("focus",aiHidePrevious);
+aiTopics.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&!aiPrevious.hidden){e.stopPropagation();aiHidePrevious();aiTopic.focus();}
+});
+
+function aiTrack(context){
+  const cards=aiResultEvents(context.plan,today());
+  const number=aiTurn.frame?.number || ++aiSequence;
+  const frame=ScheduleDialogue.snapshot(number,aiTurn.source,context,cards);
+  if(aiTurn.frame)aiFrames.pop();
+  aiFrames.push(frame);
+  if(aiFrames.length>16)aiFrames.shift();
+  aiTurn.frame=frame;
+  aiUpdateTopics();
+  const archived=cards.filter(isArchived).length;
+  aiTurn.distribution?.remove();
+  if(cards.length && (frame.plan.scope==="all" || archived)){
+    const summary=aiEl("span","ai-distribution","主页 "+(cards.length-archived)+" 张 · 归档 "+archived+" 张");
+    aiTurn.label.after(summary);
+    aiTurn.distribution=summary;
+  }
+  const label=aiTurn.label;
+  label.textContent="日程助手";
+  if(frame.plan.parents?.length)label.append(aiEl("span","ai-reference","来自第 "+frame.plan.parents.join("、")+" 组"));
+  label.append(aiEl("span","ai-reference","第 "+number+" 组"));
+  if(aiTurn.limited)aiTurn.status.textContent=aiTurn.limited;
+}
+function aiRecallFrame(frame){
+  if(aiPending)return;
+  const wording="回到第 "+frame.number+" 组";
+  const turn=aiStartTurn(wording);
+  const existing=new Set(liveEvents().map(ev=>ev.id));
+  const ids=new Set(frame.ids.filter(id=>existing.has(id)));
+  const plan={terms:[],scope:"all",ids,parents:[frame.number],tool:"resume",input:wording,summary:frame.summary,
+    presentation:"list",duration:null};
+  aiQueryCards(plan,false,{...frame.plan,parents:plan.parents,tool:"resume"});
+  aiHistory.push({text:wording,outcome:turn.outcome});
+  aiFollowScroll(true);
+}
+function aiProgress(text){
+  const follow=aiAtBottom();
+  aiTurn.status.textContent=text;
+  aiFollowScroll(follow);
+}
 function aiStartTurn(source){
   const old = aiTurn;
   if(old) old.widgets.querySelectorAll("button:not(.ai-history-view), input, textarea, select").forEach(el=>{ el.disabled = true; });
@@ -9734,11 +9857,12 @@ function aiStartTurn(source){
   assistant.setAttribute("aria-label","日程助手");
   const reply = aiEl("p","ai-reply-text"), status = aiEl("p","ai-reply-state","正在查看日程…");
   const widgets = aiEl("div","ai-reply-components");
-  assistant.append(aiEl("div","ai-reply-byline","日程助手"),reply,status,widgets);
+  const label=aiEl("div","ai-reply-byline","日程助手");
+  assistant.append(label,reply,status,widgets);
   turn.append(user,assistant);
   aiTurns.append(turn);
   aiWelcome.hidden = true;
-  aiTurn = {source,reply,status,widgets,summary:"",outcome:"",resultContext:old?.resultContext || null};
+  aiTurn = {source,label,reply,status,widgets,summary:"",outcome:"",resultContext:old?.resultContext || null};
   aiFollowScroll(true);
   return aiTurn;
 }
@@ -9750,6 +9874,7 @@ function aiPublish(summary, outcome, resultContext = null){
   if(outcome !== "clarify") turn.resultContext = resultContext;
   turn.reply.textContent = turn.summary;
   turn.status.textContent = "";
+  if(resultContext)aiTrack(resultContext);
   aiFollowScroll(follow);
 }
 function aiRetry(turn, message){
@@ -9783,7 +9908,7 @@ function assistantBlock(summary, outcome = "action", count, resultContext){
   aiTurn.widgets.replaceChildren();
   aiStatus.textContent="";
   aiPublish(summary,outcome,resultContext);
-  const box = aiEl("div");
+  const box = aiEl("div","ai-result-set");
   aiTurn.widgets.append(box);
   if(resultContext) aiResultActions(aiTurn.widgets,resultContext,outcome,count);
   return box;
@@ -9804,7 +9929,7 @@ function assistantShowCards(parent, events, words, onPick, showTime, {heading = 
         const current = liveEvents().find(item=>item.id === ev.id);
         if(!current) { turn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
         try{ activate(current); }catch(error){ turn.status.textContent = error.message; }
-      } : null, showTime);
+      } : null, !!(showTime && ev.time));
     if(!onPick) row.classList.add("ai-history-view");
     return row;
   }), parent);
@@ -10096,41 +10221,60 @@ function assistantFindBirthday(source, events){
   const list = ScheduleAI.namedMatches(events,source,["生日"],assistantMatch);
   assistantChoose(list,["生日"],ev=>assistantAnswer(ev,source),label);
 }
-async function aiRelatedCards(events,source,terms,names,controller){
-  let cards = ScheduleAI.readNameCandidates(events,source,terms,names);
-  const canSearch = controller && events.length && !ScheduleAI.birthdayOwner(source) &&
-    !/精确|逐字|完全相同|(?:标题|名称)(?:里|中)?(?:包含|不含)/.test(source);
-  const candidates = canSearch ? ScheduleAI.selectNameCandidates(events,source,terms,names) : [];
-  const snapshot = new Map(candidates.flatMap(entry=>entry.events.map(event=>[event,[event.title,event.updatedAt]])));
-  const unchanged = event=>{
-    const [title,version] = snapshot.get(event);
-    return event.title === title && event.updatedAt === version;
-  };
-  if(candidates.length && await aiAllowCandidateSearch(candidates.length,controller)){
-    const current = new Set(aiCurrentReadMatches([...snapshot.keys()],controller).filter(unchanged));
-    const activeCandidates = candidates.map(entry=>({
-      title:entry.title,events:entry.events.filter(event=>current.has(event))
-    })).filter(entry=>entry.events.length);
-    if(!activeCandidates.length) return [];
-    aiTurn.status.textContent = "正在对照候选标题查找…";
-    try{
-      const result = await aiRequest("match",{text:source,titles:activeCandidates.map(entry=>entry.title)},controller);
-      const numbers = ScheduleAI.candidateMatchNumbers(result?.matches,activeCandidates.length);
-      if(!numbers) throw new Error("没有收到可核对的候选编号。");
-      cards = numbers.flatMap(number=>activeCandidates[number-1].events).filter(unchanged);
-      return aiCurrentReadMatches(cards,controller);
-    }catch(error){
-      if(controller.signal.aborted || controller !== aiPending) throw error;
-      // The existing local/alias search stays available if the optional match request fails.
+async function aiRelatedCards(events,source,terms,names,controller,plan={}){
+  const local=ScheduleAI.readNameCandidates(events,source,terms,names);
+  if(!controller||!events.length||ScheduleAI.birthdayOwner(source)||plan.literal)return local;
+  const versions=new Map(events.map(ev=>[ev,[ev.title,ev.updatedAt]]));
+  const fresh=ev=>versions.has(ev)&&versions.get(ev)[0]===ev.title&&versions.get(ev)[1]===ev.updatedAt;
+  if(local.length===1&&Array.isArray(names)&&names.some(name=>typeof name==="string"&&ScheduleAI.norm(name)===ScheduleAI.norm(local[0].title)))return local;
+  // A one-time permission covers one batch only. Persistent consent is checked for every batch.
+  const found=new Set(),seen=new Set();
+  let remaining=events, authorized=true;
+  for(let page=1;page<=4 && remaining.length;page++){
+    const batch=ScheduleAI.selectNameCandidates(remaining,source,terms,names);
+    if(!batch.length)break;
+    const version=new Map(batch.flatMap(e=>e.events.map(ev=>[ev,[ev.title,ev.updatedAt]])));
+    const unchanged=ev=>version.has(ev)&&ev.title===version.get(ev)[0]&&ev.updatedAt===version.get(ev)[1];
+    aiTurn.batchNumber=page;
+    if(!await aiAllowCandidateSearch(batch.length,controller)){
+      authorized=false;
+      break;
     }
+    const current=new Set(aiCurrentReadMatches(remaining,controller));
+    const valid=batch.map(entry=>({...entry,events:entry.events.filter(ev=>current.has(ev)&&unchanged(ev))})).filter(e=>e.events.length);
+    if(!valid.length)break;
+    aiProgress("正在比对第 "+page+" 批候选标题…");
+    try{
+      const result=await aiRequest("match",{text:source,titles:valid.map(e=>e.title)},controller);
+      const picks=ScheduleAI.candidateMatchNumbers(result.matches,valid.length);
+      if(!picks)throw new Error("未收到有效候选。");
+      for(const index of picks)for(const ev of valid[index-1].events)if(unchanged(ev))found.add(ev);
+    }catch(error){
+      aiCurrentReadMatches([],controller);
+      aiTurn.limited="候选比对未完成，当前只显示已核对的部分。";
+      authorized=false;
+      break;
+    }
+    for(const ev of version.keys())seen.add(ev);
+    remaining=remaining.filter(ev=>!seen.has(ev));
+    if(remaining.length&&page===4)aiTurn.limited="本次最多比对 4 批标题。可缩小日期或分组后再查。";
   }
-  if(canSearch && !cards.length){
+  const verified=new Set([...found,...local]);
+  const hits=aiCurrentReadMatches(events.filter(ev=>verified.has(ev)&&fresh(ev)),controller);
+  if(hits.length)return hits;
+
+  if(!authorized && !aiTurn.limited)aiTurn.limited="只检查了本机匹配和允许比对的标题。";
+  aiProgress("正在根据空结果核对其他称呼…");
+  const conditions=["dates","scope","group","category","state"].filter(key=>plan[key]);
+  try{
+    const retry=await aiRequest("review",{text:source,conditions},controller);
+    if(retry.tool==="retry"&&Array.isArray(retry.aliases))
+      return aiCurrentReadMatches(ScheduleAI.readNameCandidates(events.filter(fresh),source,terms,retry.aliases),controller);
+  }catch(error){
     aiCurrentReadMatches([],controller);
-    aiTurn.status.textContent = "正在用其他名称查找本机日程…";
-    const result = await aiRequest("names",{text:source},controller);
-    cards = ScheduleAI.readNameCandidates(events,source,terms,result.searchNames);
+    aiTurn.limited="未能完成别名复查。可以稍后重试。";
   }
-  return aiCurrentReadMatches(cards,controller);
+  return [];
 }
 function aiCurrentReadMatches(cards,controller){
   if(controller && (controller !== aiPending || controller.signal.aborted)) throw new Error("已停止生成");
@@ -10146,11 +10290,12 @@ function aiSetCandidateConsent(allowed){
 }
 function aiAllowCandidateSearch(count,controller){
   if(controller.signal.aborted || aiPending !== controller) return false;
-  if(aiCandidateOptIn.checked) return true;
-  const turn = aiTurn;
+  const turn=aiTurn;
+  const extra=turn.batchNumber>1;
+  if(extra ? turn.extraAllowed : aiCandidateOptIn.checked)return true;
   const prompt = aiEl("div");
   const actions = aiEl("div","ai-candidate-actions");
-  prompt.append(aiEl("p","ai-privacy","允许把 " + count + " 个候选标题及临时编号发给 DeepSeek 帮你找卡吗？"),actions);
+  prompt.append(aiEl("p","ai-privacy",extra?"还要继续查吗？下一批有 "+count+" 个标题。每轮共查至多 4 批，仅发送标题和临时编号。":"允许把 " + count + " 个候选标题及临时编号发给 DeepSeek 帮你找卡吗？"),actions);
   turn.consentPrompt = prompt;
   turn.status.textContent = "";
   turn.widgets.append(prompt);
@@ -10162,9 +10307,10 @@ function aiAllowCandidateSearch(count,controller){
       resolve(allowed);
     };
     const cancel = ()=>finish(false);
-    const once = aiButton("仅本次允许","ai-entry",()=>finish(true));
-    actions.append(once,aiButton("允许并记住","ai-entry",()=>{
-      aiSetCandidateConsent(true);
+    const once = aiButton(extra?"只允许下一批":"仅本次允许","ai-entry",()=>finish(true));
+    actions.append(once,aiButton(extra?"本轮剩余都允许":"允许并记住","ai-entry",()=>{
+      if(extra)turn.extraAllowed=true;
+      else aiSetCandidateConsent(true);
       finish(true);
     }),aiButton("继续常规查找","ai-entry",cancel));
     controller.signal.addEventListener("abort",cancel,{once:true});
@@ -10211,12 +10357,17 @@ function aiButton(label, className, fn){
 }
 function aiKeyUI(open){
   aiKeyBox.hidden = !open;
+  aiTopics.hidden=open||!aiFrames.length;
+  aiHidePrevious();
+  document.getElementById("aiHint").textContent=aiKey?"可以接着上文问，也可以随时换个话题。":"当前使用本机查找。填写密钥可开启多轮理解。";
   aiKeyInput.value = "";
   aiChangeKey.textContent = aiKey ? "管理密钥" : "填写密钥";
   document.getElementById("aiForgetKey").hidden = !aiKey;
   aiCandidateOptIn.disabled = !aiKey || !!aiPending;
 }
 function aiBusy(on){
+  aiTopic.disabled=on;
+  if(on)aiHidePrevious();
   aiRun.disabled = aiFile.disabled = aiChangeKey.disabled = on;
   aiCandidateOptIn.disabled = on || !aiKey;
   aiStop.hidden = !on;
@@ -10256,6 +10407,7 @@ aiNewChat.addEventListener("click",function(){
   assistantState = {};
   aiTurn = null;
   aiHistory = [];
+  aiFrames=[]; aiSequence=0; aiUpdateTopics();
   aiTurns.replaceChildren();
   aiWelcome.hidden = false;
   aiText.value = aiStatus.textContent = "";
@@ -10425,7 +10577,9 @@ function aiResultActions(parent,context,outcome,count){
   const actions = aiEl("div","ai-tools");
   actions.setAttribute("role","group");
   actions.setAttribute("aria-label","日程结果操作");
+  const frame=aiTurn.frame;
   if(count || outcome === "subscriptions") aiFilterAction(actions,context.plan);
+
   const criteria = context.matchPlan || context.plan;
   if(liveEvents().some(isArchived)){
     const scope = criteria.scope || "all";
@@ -10439,6 +10593,9 @@ function aiResultActions(parent,context,outcome,count){
         }
         const turn = aiStartTurn(label);
         const plan = ScheduleAI.withScope(criteria,target);
+        if(plan.fixedSet)plan.ids=new Set(plan.fixedSet);
+        else delete plan.ids;
+        if(frame)plan.parents=[frame.number];
         const local = {intent:"query",plan};
         void aiRunOnDevice(turn,label,ymd(today()),local).catch(error=>aiRetry(turn,error.message));
       }));
@@ -10453,6 +10610,10 @@ function aiMatchedContext(cards,summary,matchPlan){
 }
 function aiResultEvents(plan,base){
   const cards = liveEvents().filter(ev=>aiMatches(ev,base,plan));
+  if(plan.sort==="asc"||plan.sort==="desc"){
+    const sign=plan.sort==="desc"?-1:1;
+    return cards.sort((a,b)=>sign*String(a.date).localeCompare(String(b.date))||fvTie(a,b));
+  }
   if(plan.ids){
     const byId = new Map(cards.map(ev=>[ev.id,ev]));
     return [...plan.ids].map(id=>byId.get(id)).filter(Boolean);
@@ -10500,7 +10661,9 @@ function aiQueryCards(plan, filter, matchPlan){
     return;
   }
   const counting = !filter && plan.presentation === "count";
-  const box = assistantBlock(counting ? "符合条件的日程共有 " + cards.length + " 条（" + plan.summary + "）" :
+  const merged=matchPlan?.tool==="union" && cards.length && !filter;
+  const box = assistantBlock(merged ? "合并去重后有 "+cards.length+" 条日程"+(plan.sort==="asc"?"，已按日期从早到晚排好":plan.sort==="desc"?"，已按日期从晚到早排好":"") :
+    counting ? "符合条件的日程共有 " + cards.length + " 条（" + plan.summary + "）" :
     cards.length ? "找到 " + cards.length + " 条符合条件的日程（" + plan.summary + "）" :
     "没有找到符合条件的日程（" + plan.summary + "）",filter ? "filter" : "cards",cards.length,context);
   if(cards.length) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
@@ -10606,17 +10769,79 @@ async function aiResolve(data,source,base,local,controller){
     aiQueryCards(plan,route === "filter",matchPlan);
   }
 }
+async function aiExecuteRead(read,source,base,controller){
+  const {plan,filter}=ScheduleDialogue.prepare(read,source,base,aiQueryGroups(),aiFrames);
+  aiProgress("正在核对本机日程…");
+  const empty={...plan,terms:[],birthday:null,literal:false};
+  if(plan.answer==="remaining"&&plan.duration===null)empty.state="";
+  const eligible=aiResultEvents(empty,today()).filter(ev=>plan.answer!=="latest"||ev.date<=base);
+  let cards=aiResultEvents(plan,today()).filter(ev=>plan.answer!=="latest"||ev.date<=base);
+  const words=plan.terms.join("、");
+  let suggested=false;
+  // References to an exact prior set are resolved by identity, including semantic hits.
+  if(plan.ids && ["select","resume"].includes(read.tool)){
+    cards=aiResultEvents({ids:plan.ids,scope:"all",terms:[],sort:plan.sort},today());
+    if(!cards.length && plan.ids.size)throw new ScheduleAI.InterpretationError("details","刚才的记录已发生变化，请重新查询。");
+  }else if(plan.terms.length && !plan.birthday && !plan.literal){
+    if(plan.answer && cards.length>1)cards=ScheduleAI.namedMatches(cards,words,plan.terms,assistantMatch);
+    if(!cards.length&&eligible.length&&plan.tool!=="resume"&&plan.tool!=="select"){
+      cards=await aiRelatedCards(eligible,words,plan.terms,plan.aliases,controller,plan);
+      suggested=!!cards.length;
+    }
+  }
+  aiCurrentReadMatches([],controller);
+  if(plan.answer==="latest"&&cards.length){
+    const date=cards.map(ev=>ev.date).sort().at(-1);
+    cards=cards.filter(ev=>ev.date===date);
+  }
+  const summary=plan.summary;
+  const actual={terms:[],scope:"all",ids:new Set(cards.map(ev=>ev.id)),summary,input:source,
+    presentation:plan.presentation,dates:plan.dates,sort:plan.sort,duration:null};
+  const context={intent:"query",plan:actual,matchPlan:plan};
+  const previous=aiFrames.find(f=>f.number===plan.parents[0]);
+  if(previous&&["resume","select"].includes(read.tool)&&cards.length<plan.ids.size)
+    aiTurn.limited="有卡片已删除，仅显示仍在本机的记录。";
+  if(filter){
+    assistantState={};
+    aiShowResultFilter(context);
+    return;
+  }
+  if(plan.answer){
+    assistantState={};
+    if(!cards.length){
+      assistantBlock("在「"+summary+"」里没有找到能确认的日程。可以换个称呼，或调整查找范围","missing",0,context);
+      return;
+    }
+    assistantChoose(cards,plan.terms,ev=>{
+      const single={intent:"query",plan:{...actual,ids:new Set([ev.id])},matchPlan:plan};
+      assistantAnswer(ev,source,true,plan.answer==="latest"?ev.title:"",suggested&&cards.length===1,plan,single);
+    },summary,false,context);
+    return;
+  }
+  if(suggested)actual.summary="名称可能相关 · "+summary;
+  aiQueryCards(actual,false,plan);
+}
+async function aiExecutePlan(data,source,base,controller){
+  if(!data||typeof data!=="object"||Array.isArray(data))throw new ScheduleAI.InterpretationError("intent");
+  if(data.read){
+    if(data.operation||data.events||data.intent&&data.intent!=="query")throw new ScheduleAI.InterpretationError("intent");
+    return aiExecuteRead(data.read,source,base,controller);
+  }
+  if(data.intent==="clarify"){
+    const reason=Object.hasOwn(aiClarifyMessages,data.reason)?data.reason:"intent";
+    aiPublish(aiClarifyMessages[reason],"clarify");
+    return;
+  }
+  // All mutations still go through the original evidence checks and confirmation UI.
+  await aiResolve(data,source,base,null,controller);
+}
+
 async function aiRunOnDevice(turn,source,base,local){
   if(local) await aiResolve({},source,base,local);
   else await assistantLookup(source);
   if(aiTurn === turn) aiHistory.push({text:source,outcome:turn.outcome});
 }
-aiRun.addEventListener("click",async function(){
-  if(!srAssistant || aiPending) return;
-  const source = aiText.value.trim();
-  if(!source){ aiStatus.textContent = "请输入消息"; aiText.focus(); return; }
-  if(!window.ScheduleAI){ aiStatus.textContent = "请刷新网页后重试。"; return; }
-  const base = ymd(today()), connected = aiKey && location.protocol !== "file:";
+function aiOffline(source,base){
   const groups = allGroups();
   const statement = ScheduleAI.localStatement(source,base,groups,liveEvents());
   const queryGroups = aiQueryGroups();
@@ -10630,58 +10855,64 @@ aiRun.addEventListener("click",async function(){
   const repeat = previousScope === "archived" && /^(?:确认|确定|好(?:的)?)[。！!]*$/.test(source);
   const named = !view && ScheduleAI.localNamedQuery(source,base,queryGroups);
   if(named) named.plan.input = source;
-  const resolvedName = named && (named.plan.birthday || aiNamedEvents(named.plan,base).hasTitleMatch);
   const local = view && !view.subject ?
     (previous ? {view:previous} : {message:"请先查一组日程，或告诉我你想在筛选页看什么。"}) :
     keywordChange || scope || (repeat ? {intent:"query",plan:{...(previous.matchPlan || previous.plan)}} : null) ||
     continuation ||
     ScheduleAI.localQuery(view?.subject || source,base,queryGroups,!!view) ||
-    (resolvedName || !connected ? named : null) ||
+    named ||
     (statement ? {intent:"create",draft:statement} : knownName ? {intent:"lookup",scope:previousScope === "archived" ? "archived" : "all"} : null);
-  if(!connected && !local && !bare){ aiBegin(""); return; }
-  const turn = aiStartTurn(source), history = aiHistory.slice(-6);
-  aiText.value = aiStatus.textContent = "";
+  return {local,bare};
+}
+aiRun.addEventListener("click",async function(){
+  if(!srAssistant || aiPending) return;
+  const source = aiText.value.trim();
+  if(!source){ aiStatus.textContent = "请输入消息"; aiText.focus(); return; }
+  if(!window.ScheduleAI || !window.ScheduleDialogue){ aiStatus.textContent = "请刷新网页后重试。"; return; }
+  const base = ymd(today()), connected = aiKey && location.protocol !== "file:";
+  const turn=aiStartTurn(source),history=aiHistory.slice(-6);
+  aiHidePrevious();
+  aiText.value=aiStatus.textContent="";
   aiFitInput();
-  if(matchMedia("(pointer:coarse)").matches) aiText.blur();
-  if(!connected || keywordChange && local === keywordChange || scope && local === scope ||
-     continuation && local === continuation || repeat || resolvedName && local === named){
-    await aiRunOnDevice(turn,source,base,local);
-    return;
-  }
-  const controller = aiBegin("");
-  try{
-    const request = {text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history};
+  if(matchMedia("(pointer:coarse)").matches)aiText.blur();
+  if(!connected){
     try{
-      const data = await aiRequest("command",request,controller);
-      if(aiPending !== controller) return;
-      if(controller.signal.aborted) throw new Error("已停止生成");
-      await aiResolve(data,source,base,local,controller);
-    }catch(error){
-      if(aiPending !== controller) return;
-      if(controller.signal.aborted) throw error;
-      if(local && !turn.summary){
-        await aiResolve({},source,base,local);
-        aiHistory.push({text:source,outcome:turn.outcome});
-        aiFollowScroll(true);
+      const {local,bare}=aiOffline(source,base);
+      if(!local&&!bare){
+        aiPublish("这句话需要联网理解。请先填写密钥，再重试。","clarify");
+        aiKeyUI(true);
+        aiRetry(turn,"");
         return;
       }
-      if(!(error instanceof ScheduleAI.InterpretationError) || turn.summary) throw error;
-      turn.status.textContent = "正在重新核对你的意思…";
-      let corrected = {};
-      try{
-        corrected = await aiRequest("repair",{...request,issue:error.code},controller);
-        if(aiPending !== controller) return;
-        if(controller.signal.aborted) throw new Error("已停止生成");
-        await aiResolve(corrected,source,base,null,controller);
-      }catch(repairError){
-        if(!named || !(repairError instanceof ScheduleAI.InterpretationError) || turn.summary ||
-           aiPending !== controller || controller.signal.aborted) throw repairError;
-        await aiResolve(corrected,source,base,named,controller);
-      }
+      await aiRunOnDevice(turn,source,base,local);
+    }catch(error){aiRetry(turn,error.message);}
+    return;
+  }
+  const controller=aiBegin("");
+  try{
+    aiProgress("正在理解你的问题…");
+    const request={text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history,
+      topics:ScheduleDialogue.describe(aiFrames)};
+    try{
+      const data=await aiRequest("plan",request,controller);
+      aiCurrentReadMatches([],controller);
+      await aiExecutePlan(data,source,base,controller);
+    }catch(error){
+      aiCurrentReadMatches([],controller);
+      if(!(error instanceof ScheduleAI.InterpretationError)||turn.summary)throw error;
+      aiProgress("正在核对查询条件…");
+      const corrected=await aiRequest("replan",{...request,issue:error.code},controller);
+      aiCurrentReadMatches([],controller);
+      await aiExecutePlan(corrected,source,base,controller);
     }
     if(aiPending !== controller || controller.signal.aborted) return;
     aiHistory.push({text:source,outcome:turn.outcome});
-    aiFollowScroll(true);
+    if(srAssistant){
+      const message=turn.label.parentElement;
+      const top=message.getBoundingClientRect().top-srList.getBoundingClientRect().top;
+      if(message.offsetHeight>srList.clientHeight-20)srList.scrollTop+=top-8;
+      else aiFollowScroll(true);
+    }
   }catch(error){
     if(aiPending !== controller) return;
     if(turn.summary) turn.reply.textContent = turn.summary;
@@ -10694,6 +10925,15 @@ aiRun.addEventListener("click",async function(){
       aiHistory.push({text:source,outcome:"clarify"});
     }else{
       aiRetry(turn,error instanceof TypeError ? "连接失败，请检查网络后重试。" : error.message);
+      // Never turn an API failure into an implicit edit.
+      const {local}=aiOffline(source,base);
+      if(local?.intent==="query"&&local.plan){
+        turn.status.append(aiButton("仅用本机查找","ai-entry",()=>{
+          if(aiTurn!==turn||aiPending)return;
+          turn.limited="联网理解不可用，本次使用本机查找。";
+          void aiRunOnDevice(turn,source,base,local).catch(e=>aiRetry(turn,e.message));
+        }));
+      }
     }
   }finally{ aiFinish(controller); }
 });
@@ -10920,6 +11160,7 @@ function aiCountdownAnswer(ev, base){
 function aiMatches(ev, t, plan){
   if(plan.ids && !plan.ids.has(ev.id)) return false;
   if(plan.excludeTerms?.length && plan.excludeTerms.some(term=>ScheduleAI.norm(ev.title || "").includes(term))) return false;
+  if(plan.literal && !plan.terms.every(t=>ScheduleAI.norm(ev.title).includes(ScheduleAI.norm(t))))return false;
   if(plan.category === "subscription" && !ScheduleAI.isSubscription(ev)) return false;
   var archived = isArchived(ev);
   if((plan.scope === "active" && archived) || (plan.scope === "archived" && !archived)) return false;
