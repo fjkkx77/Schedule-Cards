@@ -40,6 +40,7 @@
      蓝 5.04 / 红 4.92，过 WCAG AA 小字 4.5。原先 #2266c4 / #c9352b 只有 4.18 / 3.85，别改回去 */
   --lsw-pin-bg:rgba(47,134,246,.13); --lsw-pin-fg:#1d5aad;
   --lsw-del-bg:rgba(224,72,61,.12);  --lsw-del-fg:#b0271e;
+  --soon-bg:#fff0bc; --soon-fg:#794800;
   --lsw-arc-bg:rgba(138,110,242,.15); --lsw-arc-fg:#5b3fc4;   /* 归档（2026-10-16）：颜色板里的紫，同样按垫在 #e9eef4 上量对比度 */
   /* 已过期：浅灰 + 斜纹，深色字（2026-09-17 第二轮，用户从三套里选的「乙」）。
      第一版是实心中灰 #8a939e + 白字，用户实机截图指出和颜色板第 6 个深灰 #4b5563 太像——深色模式下两者对比只有 1.06。
@@ -65,6 +66,7 @@
     --stack-shadow-sm:0 12px 24px rgba(0,0,0,.5);
     --lsw-pin-bg:rgba(47,134,246,.2); --lsw-pin-fg:#7db3ff;
     --lsw-del-bg:rgba(224,72,61,.2);  --lsw-del-fg:#ff8a80;
+    --soon-bg:#493b1b; --soon-fg:#ffda70;
     --lsw-arc-bg:rgba(138,110,242,.22); --lsw-arc-fg:#b9a8ff;
     --over:#2b3038; --over-2:#353b44; --over-fg:#a8b1bd;
   }
@@ -86,6 +88,7 @@
   --stack-shadow-sm:0 12px 24px rgba(0,0,0,.5);
   --lsw-pin-bg:rgba(47,134,246,.2); --lsw-pin-fg:#7db3ff;
   --lsw-del-bg:rgba(224,72,61,.2);  --lsw-del-fg:#ff8a80;
+  --soon-bg:#493b1b; --soon-fg:#ffda70;
   --lsw-arc-bg:rgba(138,110,242,.22); --lsw-arc-fg:#b9a8ff;
   --over:#2b3038; --over-2:#353b44; --over-fg:#a8b1bd;
 }
@@ -539,6 +542,9 @@ body.title-reader-pointer .title-read:focus-visible{outline:none}
   display:flex;align-items:center;justify-content:center;
   background:var(--lsw-del-fg);color:var(--surface);font-size:14px;font-weight:800;
 }
+.soon-bar{background:var(--soon-bg);color:var(--soon-fg)}
+.soon-bar svg{flex:none}
+#odBar:not([hidden]) + .soon-bar{margin-top:-6px}
 .od-t{flex:1 1 auto;min-width:0}
 .od-go{flex:0 0 auto;display:flex;align-items:center;gap:3px;font-size:15px}
 .od-go i{font-style:normal;font-size:20px;line-height:1}
@@ -558,7 +564,7 @@ body.title-reader-pointer .title-read:focus-visible{outline:none}
 body.od-mode .toolbar, body.od-mode .fab{display:none}
 /* ---- 归档区（2026-10-16） ---- */
 .ar-btn[aria-pressed="true"]{background:#2f86f6;color:#fff}      /* 进入后高亮，同 ⏱ */
-body.ar-mode .toolbar, body.ar-mode .fab, body.ar-mode #odBar{display:none}
+body.ar-mode .toolbar, body.ar-mode .fab, body.ar-mode .od-bar{display:none}
 /* 标题行无色条，文字左缘与顶部小栏「日程卡片」0px 对齐，字体同为 18px / 800（2026-11-30 统一主副吸顶栏） */
 .group-head.od-head.ar-head{padding-left:0;letter-spacing:0}
 .group-head.od-head.ar-head::before{display:none}
@@ -570,7 +576,7 @@ body.ar-mode .toolbar, body.ar-mode .fab, body.ar-mode #odBar{display:none}
    标题行同归档区（不要色条、标题 20px、「完成」钉在小栏下）；下面两层条件：
    ① 倒数到期 / 正数 两段；② 五格等宽排满一行，上面是名字、下面是数量
    （同一日轨道「全部 N / 一级 N」的意思；名字和数量竖着排，是为了 320 宽也放得下五格；正数默认五格都不选即显示全部） */
-body.fv-mode .toolbar, body.fv-mode .fab, body.fv-mode #odBar{display:none}
+body.fv-mode .toolbar, body.fv-mode .fab, body.fv-mode .od-bar{display:none}
 .fv-ctl{margin:0 2px 12px}
 .seg.fv-tabs{margin-bottom:10px}
 .fv-tabs button{flex:1 1 0;min-width:0}
@@ -608,7 +614,7 @@ body.fv-mode .toolbar, body.fv-mode .fab, body.fv-mode #odBar{display:none}
 }
 .sc-badge.hot{background:#e0483d}
 .sc-btn[aria-pressed="true"] .sc-badge{background:var(--surface);color:#2f86f6}
-body.sc-mode .toolbar, body.sc-mode #odBar, body.sc-mode #odHead, body.sc-mode #board{display:none !important}
+body.sc-mode .toolbar, body.sc-mode .od-bar, body.sc-mode #odHead, body.sc-mode #board{display:none !important}
 
 .sc-head{display:flex;align-items:center;gap:8px;margin:0 2px 4px}
 .sc-head h2{margin:0 auto 0 4px;font-size:20px;font-weight:800;min-width:0}
@@ -1497,7 +1503,7 @@ body.title-reader-open .ptr{margin-left:calc(var(--title-reader-scrollbar,0px) /
    右上角 ⋯ →「批量整理」或分组 ⋯ →「选择本组日程」进入。顶上一条「全选 / 已选择 N 项 / 取消」，底下一排「移到分组 / 置顶 / 归档 / 删除」。
    勾选圈在卡片右上角（用户从 左边一列 / 右上角 / 整卡描边 里选的「乙」：卡片不变窄）；列表视图的行太矮，圈放在行的左边。
    这个模式里所有分组都展开（收起的一摞没法一张张选）、不能拖动、左滑、下拉刷新 */
-body.sel-mode .topbar, body.sel-mode .toolbar, body.sel-mode #odBar, body.sel-mode .fab, body.sel-mode .cbar{display:none !important}
+body.sel-mode .topbar, body.sel-mode .toolbar, body.sel-mode .od-bar, body.sel-mode .fab, body.sel-mode .cbar{display:none !important}
 body.sel-mode .app{padding-top:calc(var(--safe-t) + 66px);padding-bottom:calc(96px + var(--safe-b))}
 /* 空分组只藏「＋ 添加日程」那行，保留标题和下方可能有的「以下未分组」分隔线。 */
 body.sel-mode .group-head .g-more, body.sel-mode .group-head .g-chev, body.sel-mode .g-empty{display:none}
@@ -1866,6 +1872,14 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
     <span class="od-ic" aria-hidden="true">!</span>
     <span class="od-t"><b id="odNum">0</b> 个日程已过期</span>
     <span class="od-go" aria-hidden="true">查看<i>›</i></span>
+  </button>
+  <button type="button" class="od-bar soon-bar" id="soonBar" hidden>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+      <path fill="#ffc328" d="M10 3.5a2.3 2.3 0 0 1 4 0l9 15a2.3 2.3 0 0 1-2 3.5H3a2.3 2.3 0 0 1-2-3.5Z"/>
+      <path stroke="#523300" stroke-width="2.4" stroke-linecap="round" d="M12 9v5m0 4v.1"/>
+    </svg>
+    <span class="od-t"><b id="soonNum">0</b> 个日程将在 3 天内到期</span>
+    <span class="od-go">查看<i aria-hidden="true">›</i></span>
   </button>
   <div class="group-head pinned-head od-head" id="odHead" hidden>
     <span class="g-name">已过期</span><span class="g-count" id="odCount">0</span>
@@ -3140,13 +3154,14 @@ var fvScrollY = 0;        /* 进来前主页滚到哪 */
 var FV_KEY = "schedule-cards-filter-v1";
 var FV_RANGES = ["0", "3", "7", "30", "c"];
 var FV_UP_RANGES = ["3", "7", "15", "30", "c"];
-var fv = {tab: "due", range: "3", custom: null, upRange: "all", upCustom: null};
+var SOON_DAYS = 3;
+var fv = {tab: "due", range: String(SOON_DAYS), custom: null, upRange: "all", upCustom: null};
 var fvDays = document.getElementById("fvDays");
 var fvAiPlan = null;
 function fvReset(){
   fvAiPlan = null;
   fv.tab = "due";
-  fv.range = "3";
+  fv.range = String(SOON_DAYS);
   fv.custom = null;
   fv.upRange = "all";
   fv.upCustom = null;
@@ -3163,6 +3178,10 @@ function fvLeft(ev, t){
   if(i.bad || i.mode !== "down") return -1;
   if(i.state === "dueToday") return 0;
   return i.state === "left" ? i.diff : -1;
+}
+function dueWithin(ev, t, days){
+  var left = fvLeft(ev, t);
+  return left >= 0 && left <= days;
 }
 function fvIsUp(ev, t){ var i = numInfo(ev, t); return !i.bad && i.mode === "up"; }
 /* 正数已累计几天（按卡片上显示的数）：今天开始＝0，已累计 N 天＝N；不是正数或尚未开始返回 -1 */
@@ -3196,7 +3215,7 @@ function fvList(t){
   }
   var n = fvLimit();
   if(n === null) return [];
-  return evs.filter(function(e){ var d = fvLeft(e, t); return d >= 0 && d <= n; })
+  return evs.filter(function(e){ return dueWithin(e, t, n); })
     .sort(function(a, b){ return rank(a, t) - rank(b, t) || fvTie(a, b); });   /* rank：剩得最少的在上，「今天到期」排「最后一天」前面 */
 }
 function enterFv(){
@@ -3235,6 +3254,7 @@ function leaveFv(){
   }
   direct();
 }
+document.getElementById("soonBar").addEventListener("click", enterFv);
 document.getElementById("fvBtn").addEventListener("click", enterFv);
 document.getElementById("cbarFvBtn").addEventListener("click", function(){ fvView ? leaveFv() : enterFv(); });
 document.getElementById("fvDone").addEventListener("click", leaveFv);
@@ -3479,9 +3499,13 @@ function renderNow(){
   document.getElementById("aiFab").hidden = odView || arView || scView || selMode;
   var cbarFvBtn = document.getElementById("cbarFvBtn");
   if(cbarFvBtn) cbarFvBtn.setAttribute("aria-pressed", fvView ? "true" : "false");
-  var odN = (odView || arView || fvView) ? 0 : overdueEvents(t).length;
+  var home = !(odView || arView || fvView || scView);
+  var soonN = home ? boardEvents().filter(function(e){ return dueWithin(e, t, SOON_DAYS); }).length : 0;
+  document.getElementById("soonBar").hidden = !soonN;
+  document.getElementById("soonNum").textContent = soonN;
+  var odN = home ? overdueEvents(t).length : 0;
   var odBar = document.getElementById("odBar");
-  odBar.hidden = odView || arView || fvView || odN === 0;
+  odBar.hidden = !odN;
   document.getElementById("odNum").textContent = odN;
   odBar.setAttribute("aria-label", odN + " 个日程已过期，点击查看");
   if(arView){ renderArchive(state.view === "card"); return; }
