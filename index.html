@@ -5676,7 +5676,13 @@ document.getElementById("sOn").addEventListener("click", function(){
     notify("同步码格式不对", "要 8~64 位，只能用字母、数字、- 和 _。");
     return;
   }
-  readSnapshots = Object.create(null);
+  if(sync.code && v !== sync.code &&
+      !window.confirm("更换同步码会把本机日程、分组和短期倒计时（包括从原同步码同步下来的内容）与新空间合并。\n新同步码的持有人将能查看和修改这些记录。确认更换并合并吗？")){
+    sCode.value = sync.code;
+    return;
+  }
+  invalidateSync();
+  if(v !== sync.code) sync.lastAt = 0;
   sync.on = true; sync.code = v; sync.version = 0;
   delete sync.scVersion;               /* 换了同步码，短期那份的版本号也作废，等第一次同步重新拿 */
   delete sync.gsVersion;               /* 分组名册那份同理 */
@@ -5686,6 +5692,7 @@ document.getElementById("sOn").addEventListener("click", function(){
 });
 document.getElementById("sOff").addEventListener("click", function(){
   sync.on = false;
+  invalidateSync();
   saveSync();
   setSync("off");
   document.getElementById("mSyncState").textContent = "未开启";
@@ -6177,10 +6184,10 @@ function paintSync(){
   if(box) box.textContent = txt + (gsSyncMsg && syncStatus === "ok" ? "（分组名单没同步上：" + gsSyncMsg + "，稍后自动重试）" : "");
 }
 
-var pendingChange = false;
+var pendingChange = false, changeSeq = 0;
 function queueSync(){
   if(!sync.on || !sync.code) return;
-  pendingChange = true;
+  changeSeq++; pendingChange = true;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(function(){ syncNow(); }, 600);
 }
@@ -6193,22 +6200,27 @@ var flushing = false;
 function flushSync(){
   if(!sync.on || !sync.code || !pendingChange || flushing) return;
   clearTimeout(syncTimer);
+  var epoch = syncEpoch, started = changeSeq;
   flushing = true;
   pushDoc(state.events.filter(function(e){ return !e.demo; }), sync.version, "", true).then(function(r){
+    if(epoch !== syncEpoch || !sync.on) return;
     if(r.conflict){ syncNow(); return; }        /* 页面其实还活着（只是切到别的标签）：正常走一遍合并 */
-    sync.version = r.version; sync.lastAt = Date.now(); pendingChange = false;
-    saveSync(); setSync("ok");
-  }).catch(function(){}).then(function(){ flushing = false; });
+    sync.version = r.version; sync.lastAt = Date.now(); if(started === changeSeq) pendingChange = false;
+    saveSync(); if(!pendingChange) setSync("ok");
+  }).catch(function(){}).then(function(){ if(epoch === syncEpoch) flushing = false; });
   /* 短期倒计时那份同理；还没成功同步过一次（不知道版本号）就不冒险 */
   if(typeof sync.scVersion === "number"){
     pushDoc(sc.items, sync.scVersion, "short", true).then(function(r){
+      if(epoch !== syncEpoch || !sync.on) return;
       if(!r.conflict){ sync.scVersion = r.version; saveSync(); }
     }).catch(function(){});
   }
   /* 分组名册那份：有没传上去的改动才发 */
   if(gsDirty && !gsBroken && typeof sync.gsVersion === "number"){
+    var sentGroups = fingerprint(gs.items);
     pushDoc(gs.items, sync.gsVersion, "groups", true).then(function(r){
-      if(!r.conflict){ sync.gsVersion = r.version; gsDirty = false; saveSync(); }
+      if(epoch !== syncEpoch || !sync.on) return;
+      if(!r.conflict){ sync.gsVersion = r.version; if(sentGroups === fingerprint(gs.items)) gsDirty = false; saveSync(); }
     }).catch(function(){});
   }
 }
@@ -6239,7 +6251,7 @@ function timedFetch(url, opts, ms, own){
   }
   timer = setTimeout(fire, limit);
   function kick(){ var k = new Error("重新同步"); k.kicked = true; giveUp(k); }
-  if(ac && !own) netLive.push(kick);
+  if(!opts.keepalive && !own) netLive.push(kick);
   var work = fetch(url, opts).then(function(r){
     return r.text().then(function(t){ return { status: r.status, etag: r.headers.get("etag") || "", text: t, json: function(){ return JSON.parse(t); } }; });
   });
@@ -6270,15 +6282,32 @@ function syncIdle(){
 }
 /* 每个分区只保留一份独立的云端快照。未变仍参与逐条合并，换码和刷新不复用旧数据。 */
 var readSnapshots = Object.create(null);
+var syncEpoch = 0;
+function invalidateSync(){
+  // 每次启用都创建新一轮，包括 A→B→A 和关闭后再次使用同一码。
+  ++syncEpoch;
+  readSnapshots = Object.create(null);
+  clearTimeout(syncTimer); clearTimeout(syncAgainTimer);
+  syncAgain = false; flushing = false; pendingChange = false;
+  syncKick();
+  syncIdle();
+}
+function checkSession(epoch){
+  if(sync.on && epoch === syncEpoch) return;
+  var err = new Error("同步已切换");
+  err.kicked = true;
+  throw err;
+}
 async function readSpace(space){
-  var id = sync.code, prev = readSnapshots[space];
+  var epoch = syncEpoch, id = sync.code, prev = readSnapshots[space];
   if(prev && prev.id !== id) prev = null;
   var url = "/api/sync?" + (space ? "space=" + space + "&" : "") + "code=" + encodeURIComponent(id);
   if(prev) url += "&known=" + prev.version + "-" + prev.updatedAt;
   var r = await timedFetch(url, {cache:"no-store"});
+  checkSession(epoch);
   if(r.status === 404 || (space === "groups" && r.status === 400)) return null;
   var data = await r.json();
-  if(!sync.on || id !== sync.code) throw new Error("同步码已更换");
+  checkSession(epoch);
   if(r.status !== 200 || !data || !data.ok) throw new Error((data && data.error) || ("读取失败 " + r.status));
   if((data.space || "") !== space) {
     if(space) return null;
@@ -6303,7 +6332,7 @@ async function syncNow(){
   if(syncBusy){ syncAgain = true; return; }      /* 正在同步就排队，避免并发写 */
   syncBusy = true;
   clearTimeout(syncAgainTimer); syncAgain = false;   /* 排着的那次还没到点、这一次先开始了：这一次就是它，别再跑一遍 */
-  var kicked = false;
+  var epoch = syncEpoch, started = changeSeq, kicked = false;
   setSync("syncing");
   try{
     /* 分组名册那份和日程**同时**去读（不排队，不给日程同步加等待时间）。它怎么失败都不抛错，只是这一轮拿不到 */
@@ -6311,6 +6340,7 @@ async function syncNow(){
       : gsFetch().then(function(d){ return {doc: d}; }, function(e){ return {err: e}; });
 
     var data = await readSpace("");
+    checkSession(epoch);
     if(!data){ setSync("unsupported"); return; }
     var remote = (data.doc && data.doc.events) || [];
 
@@ -6320,6 +6350,7 @@ async function syncNow(){
        ⚠️ 这个等待必须放在下面算 before / merged **之前**：算完 merged 到写回 state.events 之间不能有 await，
        否则这段时间里新建的日程会被 merged 冲掉 */
     var gsPre = await Promise.race([gsWait, new Promise(function(res){ setTimeout(function(){ res(null); }, 400); })]);
+    checkSession(epoch);
     var gsCame = !!(gsPre && gsPre.doc) && gsSafe(function(){ return gsAdopt(gsPre.doc.items); }, false);
 
     /* 示例数据一律不参与同步：它在每台设备上"看着一样、id 不同"，
@@ -6344,12 +6375,14 @@ async function syncNow(){
     }
     if(fingerprint(merged) !== fingerprint(remote)){   /* 我这儿有远端没有的：上传 */
       var pushed = await pushDoc(merged, data.version);
+      checkSession(epoch);
       if(pushed.conflict){                     /* 另一台设备刚写过：拿它的再合一次，重试一次 */
         /* 跟此刻的 state.events 合，不跟上面的 merged 合：上传在路上的这段时间里新建的条目只在 state.events 里，
            拿 merged 合会把它们从本地冲掉、也传不上去 */
         var again = mergeEvents(state.events.filter(function(e){ return !e.demo; }), (pushed.doc && pushed.doc.events) || []);
         state.events = again; save(); render();
         pushed = await pushDoc(again, pushed.version);
+        checkSession(epoch);
         if(pushed.conflict) throw new Error("另一台设备正在写入，稍后会自动重试");
       }
       sync.version = pushed.version;
@@ -6357,31 +6390,34 @@ async function syncNow(){
       sync.version = data.version;
     }
     sync.lastAt = Date.now();
-    pendingChange = false;      /* 本地改动已经上去了，页面被切走时就不用再冲一次 */
+    if(started === changeSeq) pendingChange = false;
     saveSync();
-    setSync("ok");
+    if(!pendingChange) setSync("ok");
     /* 短期倒计时那一份（服务端 space=short）排在日程**完全同步完之后**，而且自己兜错：
        它失败只在短期界面里提示，日程的「已同步」状态和待上传标记都不受影响 */
-    try{ await syncShort(); scSyncErr(""); }
-    catch(e2){ if(e2 && e2.kicked) throw e2; scSyncErr((e2 && e2.message) || "网络异常"); }   /* 被下拉刷新叫停：整次同步到此为止，排着的那次马上重来 */
+    try{ await syncShort(); checkSession(epoch); scSyncErr(""); }
+    catch(e2){ checkSession(epoch); if(e2 && e2.kicked) throw e2; scSyncErr((e2 && e2.message) || "网络异常"); }   /* 被下拉刷新叫停：整次同步到此为止，排着的那次马上重来 */
     /* 分组名册那一份（space=groups）同样排在日程之后、自己兜错：上面已经读回来的直接用，没读到就在这里重读一次 */
     if(gsPre && gsPre.err && gsPre.err.kicked) throw gsPre.err;   /* 名册那个请求被叫停了：别在这里重读一次，整次结束 */
-    try{ await syncGroups(gsPre); gsSyncMsg = ""; }
-    catch(e3){ if(e3 && e3.kicked) throw e3; gsSyncMsg = (e3 && e3.message) || "网络异常"; }
+    try{ await syncGroups(gsPre); checkSession(epoch); gsSyncMsg = ""; }
+    catch(e3){ checkSession(epoch); if(e3 && e3.kicked) throw e3; gsSyncMsg = (e3 && e3.message) || "网络异常"; }
     paintSync();
   }catch(e){
-    if(e && e.kicked) kicked = true;          /* 被叫停的：还是「同步中…」，排着的那次马上接上 */
+    if(epoch !== syncEpoch || (e && e.kicked)) kicked = true;          /* 被叫停的：还是「同步中…」，排着的那次马上接上 */
     else setSync("error", (e && e.message) || "网络异常");
   }finally{
     syncBusy = false;
     /* 排着的那次 400ms 后才开始（被下拉叫停的立刻开始）：这段空当里 syncAgain 要一直亮着，不然等的人会以为已经停了 */
-    if(kicked) syncAgain = true;              /* 被叫停的一律马上重跑，不指望刚好有人排着队 */
+    if(!sync.on) syncAgain = false;
+    else if(kicked || epoch !== syncEpoch) syncAgain = true;              /* 被叫停的一律马上重跑，不指望刚好有人排着队 */
     if(syncAgain){ syncAgainTimer = setTimeout(function(){ syncAgain = false; syncNow(); }, kicked ? 0 : 400); }
     else syncIdle();
   }
 }
 
 async function pushDoc(events, baseVersion, space, leaving){
+  var epoch = syncEpoch;
+  checkSession(epoch);
   var payload = { code: sync.code, baseVersion: baseVersion, doc: { events: events } };
   if(space) payload.space = space;
   var body = JSON.stringify(payload);
@@ -6394,9 +6430,19 @@ async function pushDoc(events, baseVersion, space, leaving){
   /* 上传按数据量放宽时限：每 4KB 多给 1 秒（按上行至少 4KB/s 估的，没实测）——数据多、信号差时 10 秒传不完，不能每次都被掐断 */
   var r = await timedFetch("/api/sync", opts, SYNC_TIMEOUT + Math.ceil(body.length / 4096) * 1000);
   var d = await r.json();
-  if(space && d.space !== space) throw new Error("服务端不认识这份数据的分区");   /* 旧服务端会把它写进日程那一份 */
+  checkSession(epoch);
+  space = space || "";
+  if(!d || (d.space || "") !== space) throw new Error("服务端不认识这份数据的分区");   /* 旧服务端会把它写进日程那一份 */
   if(r.status === 409) return { conflict: true, version: d.version, doc: d.doc };
   if(!d.ok) throw new Error(d.error || ("上传失败 " + r.status));
+  if(r.status !== 200 || !Number.isSafeInteger(d.version) || d.version !== baseVersion+1)
+    throw new Error("云端未确认上传版本");
+  // 只有服务端确认原样保存时才缓存。发送期间本机对象仍可能变化。
+  var old = readSnapshots[space];
+  if(!old || old.version <= d.version){
+    readSnapshots[space] = d.storedAsSent === true && Number.isSafeInteger(d.updatedAt) && d.updatedAt > 0
+      ? {id:payload.code,version:d.version,updatedAt:d.updatedAt,text:JSON.stringify(JSON.parse(body).doc.events)} : null;
+  }
   return { conflict: false, version: d.version };
 }
 
@@ -6416,18 +6462,22 @@ function gsAdopt(remote){
   return true;
 }
 async function syncGroups(pre){
+  var epoch = syncEpoch;
   if(gsBroken) return;
   /* pre = {doc: 读到的那份 或 null(不支持)}：syncNow 开头已经读过就直接用；没读成（超时/出错）才在这里重读 */
   var data = (pre && "doc" in pre) ? pre.doc : await gsFetch();
+  checkSession(epoch);
   if(!data) return;
   if(gsSafe(function(){ return gsAdopt(data.items); }, false)){ pruneExpanded(); save(); render(); }
   var sent = fingerprint(gs.items);
   if(sent !== fingerprint(data.items)){
     var pushed = await pushDoc(gs.items, data.version, "groups");
+    checkSession(epoch);
     if(pushed.conflict){                       /* 同日程：跟此刻的本地合，再试一次 */
       if(gsSafe(function(){ return gsAdopt(gsClean(pushed.doc && pushed.doc.events)); }, false)){ pruneExpanded(); save(); render(); }
       sent = fingerprint(gs.items);
       pushed = await pushDoc(gs.items, pushed.version, "groups");
+      checkSession(epoch);
       if(pushed.conflict) throw new Error("另一台设备正在写入，稍后会自动重试");
     }
     sync.gsVersion = pushed.version;
@@ -8451,7 +8501,9 @@ SHEETS.push({mask: askMask, sheet: document.getElementById("askSheet"), close: f
 
 /* ---- 同步：同一个同步码，服务端 space=short 那一份。合并规则和日程完全一样（按 id + updatedAt） ---- */
 async function syncShort(){
+  var epoch = syncEpoch;
   var data = await readSpace("short");
+  checkSession(epoch);
   if(!data) return;
   var remote = (data.doc && data.doc.events) || [];
   var before = fingerprint(sc.items);
@@ -8459,10 +8511,12 @@ async function syncShort(){
   if(fingerprint(merged) !== before){ sc.items = merged; scSave(); scRender(); }
   if(fingerprint(merged) !== fingerprint(remote)){
     var pushed = await pushDoc(merged, data.version, "short");
+    checkSession(epoch);
     if(pushed.conflict){
       var again = mergeEvents(sc.items, (pushed.doc && pushed.doc.events) || []);   /* 同日程：跟此刻的本地合 */
       sc.items = again; scSave(); scRender();
       pushed = await pushDoc(again, pushed.version, "short");
+      checkSession(epoch);
       if(pushed.conflict) throw new Error("另一台设备正在写入，稍后会自动重试");
     }
     sync.scVersion = pushed.version;

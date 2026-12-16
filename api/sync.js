@@ -180,7 +180,7 @@ module.exports = async (req, res) => {
         catch(e){ /* 坏数据当作空 */ }
         return send(res, 409, { ok: false, conflict: true, space, version: Number(r[1]) || 0, doc: curDoc });
       }
-      return send(res, 200, { ok: true, space, version: next.version, updatedAt: next.updatedAt });
+      return send(res, 200, { ok: true, space, version: next.version, updatedAt: next.updatedAt, storedAsSent: true });
     }
 
     res.setHeader("Allow", "GET, POST");
