@@ -35,18 +35,20 @@ async function test(browser,width,engine){
  }
  await hit("#scView .sc-sec");await p.waitForTimeout(350);
  assert.equal((await record()).note,"正在使用");
- await hit(first+".sc-note");await hit(".sc-inline .sc-clear");await hit("#dcKeep");
+ await hit(first+".sc-note");await p.fill(input,"");await hit(".sc-inline .sc-save");await hit("#dcKeep");
  await p.fill(input,"修改后的备注");await hit(".sc-inline .sc-save");await hit("#dcDrop");
  assert.equal((await record()).note,"正在使用");
  await hit(first+".sc-note");await p.fill(input,"新备注");await hit("#scView .sc-sec");await p.waitForTimeout(350);await hit("#dcSave");
  assert.equal((await record()).note,"新备注");
  await hit(first+".sc-note");await hit("#scView .sc-sec");await p.waitForTimeout(350);
  assert.ok(await p.isHidden("#dcMask"));
- await hit(first+".sc-note");await hit(".sc-clear");await hit("#dcSave");
+ await hit(first+".sc-note");await p.fill(input,"正在使用1");await hit(".sc-clear");
+ assert.ok(await p.isHidden("#dcMask"),"卡片清除应立即生效");
+ assert.ok(await p.isHidden(".sc-inline"));assert.equal((await record()).target,initial.target);
  assert.equal((await record()).note,undefined);
  await hit(first+".sc-add-note");await p.fill(input,"再次填写");await hit(".sc-save");
  assert.equal((await record()).note,"再次填写");
- await hit(first+".sc-name");await hit("#scClear");assert.equal(await p.inputValue("#scNote"),"");
+ await hit(first+".sc-name");await hit("#scClear");assert.equal((await record()).note,"再次填写");assert.equal(await p.inputValue("#scNote"),"");
  await hit("#scStart");assert.equal((await record()).target,initial.target);
  await p.reload();if(await p.isHidden("#scList"))await hit("#scBtn");
  assert.equal((await record()).note,undefined);
@@ -67,11 +69,34 @@ async function test(browser,width,engine){
    await p.locator(".sc-wheel").first().press("0");await p.locator(".sc-wheel").first().press("8");
    await p.locator(".sc-wheel").last().press("5");await p.locator(".sc-wheel").last().press("9");
    assert.equal(await p.inputValue("#scAt"),"08:59");
+   const hour=".sc-wheel:first-child ",minute=".sc-wheel:last-child ";
+   await hit(hour+"[aria-selected=true]");
+   assert.ok(await p.isVisible(hour+"input"),"点选中的小时应出现输入框");
+   await p.keyboard.type("18");await hit(minute+"[aria-selected=true]");
+   await p.keyboard.type("54");await p.keyboard.press("Enter");
+   assert.equal(await p.inputValue("#scAt"),"18:54");
+   await hit(hour+"[aria-selected=true]");await p.keyboard.type("23");await p.keyboard.press("Escape");
+   assert.equal(await p.inputValue("#scAt"),"18:54");
+   await hit(hour+"[aria-selected=true]");await p.keyboard.type("8");
+   await hit(minute+"[aria-selected=true]");await p.keyboard.type("59");
  }else await p.fill("#scAt","08:59");
  await hit("#scStart");
  assert.equal(new Date((await record()).target).getHours(),8);
  assert.equal(new Date((await record()).target).getMinutes(),59);
- await hit("#addBtn");assert.ok(await p.isVisible("#scCustom"));await p.fill("#scM","7");
+ await hit("#addBtn");assert.ok(await p.isVisible("#scCustom"));if(!touch){
+   await hit('label[for=scKindAt]');await hit("#scClock");
+   for(const [col,bad,good] of [["first","24","18"],["last","60","54"]]){
+     const selector=".sc-wheel:"+col+"-child ";
+     await hit(selector+"[aria-selected=true]");
+     const field=p.locator(selector+"input");
+     assert.ok(await field.evaluate(el=>el.selectionStart===0&&el.selectionEnd===2));
+     await p.keyboard.type(bad);assert.ok(await field.evaluate(el=>!el.validity.valid));
+     await p.keyboard.type(good);assert.equal(await field.inputValue(),good);
+   }
+   assert.equal(await p.inputValue("#scAt"),"18:54");
+   await hit('label[for=scKindIn]');
+ }
+ await p.fill("#scM","7");
  await hit("#scStart");await p.waitForSelector("#scMask",{state:"hidden"});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const added=await p.evaluate(()=>JSON.parse(localStorage.getItem("schedule-cards-short-v1")).items.at(-1));
