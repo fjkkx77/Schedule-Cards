@@ -654,9 +654,15 @@ body.sc-mode{overflow-x:clip}
 /* 标题至少留 7 个字宽：放不下时「目标 …」自己换到标题下面一行，而不是把标题挤成一列一行三个字
    （320 宽的超时卡片右边还有「知道了」，2026-09-26 加「目标」两个字后被挤到每行 3 个字） */
 .sc-title{flex:1 1 7em;font-size:18px;font-weight:800;color:var(--text);min-width:0;overflow-wrap:anywhere}
-.sc-title.has-note{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px .5em}
-.sc-title.has-note .sc-name{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
-.sc-note{flex:1 1 4em;min-width:0;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-title.has-note{display:flex;align-items:center;flex-wrap:wrap;gap:4px .5em}
+.sc-title.has-note .sc-name{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sc-note{
+  min-width:0;max-width:100%;padding:3px 9px;border-radius:8px;
+  font-size:15px;font-weight:650;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:color-mix(in srgb,var(--c) 42%,var(--text));background:color-mix(in srgb,var(--c) 13%,var(--surface));
+}
+.sc-card.done .sc-title.has-note{text-decoration:none}
+.sc-card.done .sc-name{text-decoration:line-through}
 #scNote{display:block;box-sizing:border-box;width:100%;font-size:16px;min-height:48px;max-height:22dvh;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);padding:10px 12px;resize:vertical;overscroll-behavior:contain}
 #scSaveError{color:var(--lsw-del-fg);font-size:14px;overflow-wrap:anywhere}
 .sc-sub{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--text-3)}
@@ -1392,6 +1398,27 @@ body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head, 
 @media (hover:hover){ .cm-opt:hover, .cm-cancel:hover{background:var(--surface-2)} }
 .cm-opt:focus-visible, .cm-cancel:focus-visible{outline:2px solid #2f86f6;outline-offset:-2px}
 @media (prefers-reduced-motion: reduce){ .sheet.cm-sheet{animation:none} }
+/* 仅倒计时按常用、计时、删除分组，主页菜单沿用原布局。 */
+.sc-menu .cm-title{font-size:21px}
+.sc-menu .cm-sub{font-size:14px}
+.sc-menu .cm-opts{display:grid;gap:10px;background:none;overflow:visible}
+.sc-menu .cm-group{background:var(--surface);border-radius:14px;overflow:hidden}
+.sc-menu .cm-opt{gap:11px;min-height:54px}
+.sc-menu .cm-ic{order:-1;color:var(--ink,var(--text-2))}
+.sc-menu [data-act=pin]{--ink:color-mix(in srgb,#ff8d18 70%,var(--text))}
+.sc-menu [data-act=note]{--ink:color-mix(in srgb,#955df2 76%,var(--text))}
+.sc-menu [data-act=edit],.sc-menu [data-act=later],.sc-menu [data-act=repeat]{--ink:var(--lsw-pin-fg)}
+.sc-menu [data-act=ack]{--ink:color-mix(in srgb,#0aae7b 70%,var(--text))}
+.sc-menu .danger .cm-ic{color:inherit}
+.sc-menu .cm-tools{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;background:none;overflow:visible}
+.sc-menu .cm-tools .cm-opt{flex-direction:column;justify-content:center;background:var(--surface);border-radius:14px;padding:11px 2px;gap:6px;font-size:15px}
+.sc-menu .cm-tools .cm-opt:before{display:none}
+.sc-menu .cm-tools .cm-ic svg{width:23px;height:23px}
+.sc-menu .cm-group .cm-opt:is(:hover,:active,.is-press){background:var(--press-bg)}
+.sc-menu .cm-opt.danger{justify-content:center;background:var(--surface);border-radius:14px}
+.sc-menu .cm-opt.danger:is(:hover,:active,.is-press){background:var(--lsw-del-bg)}
+.sc-menu .cm-group:not(.cm-tools) .cm-ic{background:color-mix(in srgb,var(--ink) 11%,var(--surface));border-radius:9px;padding:6px}
+.sc-menu .danger .cm-lb{flex:none}
 .extra-row{display:flex;gap:10px;margin-top:6px}
 .extra-row .btn{min-height:44px;font-size:14px}
 
@@ -2407,7 +2434,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
   </div>
 </div>
 
-<!-- 下滑关闭时有没保存的改动：先问一句（苹果 HIG 对 sheet 的要求）。
+<!-- 关闭时有没保存的改动：先问一句（苹果 HIG 对 sheet 的要求）。
      2026-10-08 起和删除确认一样放屏幕正中（用户定的，HIG 原文推荐底部 action sheet，用户知情后选正中求全站统一） -->
 <div class="mask alert-mask" id="dcMask" hidden>
   <div class="sheet alert" id="dcSheet" role="alertdialog" aria-modal="true" aria-labelledby="dcTitle" aria-describedby="dcHint">
@@ -5185,15 +5212,26 @@ function cmOpen(ev, short=false){
   }
   var box = document.getElementById("cmOpts");
   box.innerHTML = "";
+  document.getElementById("cmSheet").classList.toggle("sc-menu",short);
+  let tools, timing;
+  if(short){
+    tools = document.createElement("div");
+    tools.className = "cm-group cm-tools";
+    timing = document.createElement("div");
+    timing.className = "cm-group";
+    box.append(tools,timing);
+  }
   items.forEach(function(it){
     var b = document.createElement("button");
     b.type = "button";
     b.className = "cm-opt" + (it[4] ? " danger" : "");
     b.setAttribute("data-act", it[3]);
     b.innerHTML = '<span class="cm-lb"></span><span class="cm-ic">' + it[1] + '</span>';
-    b.querySelector(".cm-lb").textContent = it[0];
+    b.querySelector(".cm-lb").textContent = short && it[3]==="later" ? "延后 10 分钟" : it[0];
     b.addEventListener("click", function(){ cmClose(); it[2](id); });
-    box.appendChild(b);
+    if(!short || it[4]) box.appendChild(b);
+    else if(["pin","note","edit"].includes(it[3])) tools.appendChild(b);
+    else timing.appendChild(b);
   });
   cmMask.hidden = false;
   var first = box.querySelector("button");
@@ -6121,11 +6159,14 @@ function closeForm(){
 }
 /* 同一个＋：在短期倒计时界面里是「新的倒计时」，其它时候是新增日程 */
 document.getElementById("addBtn").addEventListener("click", function(){ if(scView) scOpenAdd(); else openForm(null); });
-function requestFormClose(){
-  if(mask.hidden || !dcMask.hidden) return;
-  if(formSnap() !== formOrig) dcOpen(SHEETS.find(function(s){ return s.mask === mask; }));
-  else closeForm();
+function requestEditorClose(layer){
+  if(layer.hidden || !dcMask.hidden) return;
+  const editor = SHEETS.find(s=>s.mask === layer);
+  if(editor.dirty()) dcOpen(editor);
+  else editor.close();
 }
+function requestFormClose(){ requestEditorClose(mask); }
+function requestTimerClose(){ requestEditorClose(scMask); }
 document.getElementById("fCancel").addEventListener("click", requestFormClose);
 mask.addEventListener("click", function(e){ if(e.target === mask) requestFormClose(); });
 document.addEventListener("keydown", function(e){
@@ -6136,7 +6177,7 @@ document.addEventListener("keydown", function(e){
     if(titleReader.open) return;                    /* 阅读面板的 Esc 交给原生 dialog */
     if(!cmMask.hidden){ cmClose(); return; }           /* 右键操作面板 */
     if(scCfMask && !scCfMask.hidden){ scCfClose(); return; }   /* 短期倒计时的两层也认 Esc */
-    if(scMask && !scMask.hidden){ scCloseAdd(); return; }
+    if(scMask && !scMask.hidden){ requestTimerClose(); return; }
     if(tjOpen){ tjClose(true); return; }
     if(!gmMenu.hidden){ closeGroupMenu(true); return; }
     if(sortOpen){ closeSortMenu(true); return; }
@@ -7630,7 +7671,7 @@ var SHEETS = [
    dirty: function(){ var v = document.getElementById("gpInput").value.trim();
      return gpMode === "rename" ? v !== gpTarget : (gpMode === "create" || gpMode === "createMove") ? v !== "" : false; }},
   {mask: syncMask, sheet: document.getElementById("syncSheet"), close: closeSyncSheet},
-  {mask: mask,     sheet: form,                                 close: closeForm,
+  {mask: mask,     sheet: form, close: closeForm, saveName: "日程",
    dirty: function(){ return formSnap() !== formOrig; }},
   {mask: cmMask,   sheet: document.getElementById("cmSheet"),   close: cmClose, noDrag: true},
   {mask: cfMask,   sheet: document.getElementById("cfSheet"),   close: cfClose, noDrag: true},
@@ -7657,11 +7698,12 @@ function dcOpen(S){
   dcFor = S;
   dcFocus = S.sheet.contains(document.activeElement) ? document.activeElement : null;
   S.sheet.inert = true;
-  var schedule = S.sheet === form;
-  dcSave.hidden = !schedule;
-  document.getElementById("dcActions").classList.toggle("with-save", schedule);
-  document.getElementById("dcTitle").textContent = schedule ? "要保存这条日程吗？" : "放弃这次修改？";
-  document.getElementById("dcHint").textContent = schedule ? "这条日程还有未保存的改动。" : "改动还没保存，关掉就没了。";
+  const name = S.saveName;
+  dcSave.hidden = !name;
+  if(name) dcSave.textContent = "保存" + name;
+  document.getElementById("dcActions").classList.toggle("with-save", !!name);
+  document.getElementById("dcTitle").textContent = name ? "要保存这条" + name + "吗？" : "放弃这次修改？";
+  document.getElementById("dcHint").textContent = name ? "这条" + name + "还有未保存的改动。" : "改动还没保存，关掉就没了。";
   dcMask.hidden = false;
   dcKeep.focus({preventScroll:true});
 }
@@ -7675,9 +7717,8 @@ function dcClose(restoreFocus){
   return S;
 }
 dcSave.addEventListener("click", function(){
-  if(dcFor?.sheet !== form) return;
-  dcClose(false);
-  form.requestSubmit();
+  if(!dcFor?.saveName) return;
+  dcClose(false).sheet.requestSubmit();
 });
 dcKeep.addEventListener("click", function(){ dcClose(true); });
 dcDrop.addEventListener("click", function(){ dcClose(false)?.close(); });
@@ -8361,7 +8402,7 @@ var scAt = document.getElementById("scAt");
 var scMin = 30;               /* 「多久后」当前选的分钟数；"custom" 表示用下面两个输入框 */
 var scEditId = null;          /* 正在编辑哪一条；null = 新建 */
 var scTimeTouched = false;    /* 编辑时动没动过时间：没动就保持原来的到点时刻，不重新计时 */
-var scOrig = "";              /* 打开时的表单快照，用来判断下拉关闭前要不要问一句 */
+var scOrig = "";              /* 打开时的表单快照，各退出入口共用 */
 
 function scKind(){ return document.getElementById("scKindAt").checked ? "at" : "in"; }
 function scPickedColor(){ var r = scSheet.querySelector('input[name="scColor"]:checked'); return r ? r.value : COLORS[0]; }
@@ -8525,8 +8566,8 @@ document.getElementById("scChips").addEventListener("click", function(e){
 });
 ["scKindIn", "scKindAt"].forEach(function(id){ document.getElementById(id).addEventListener("change", scTouchTime); });
 ["scH", "scM", "scAt"].forEach(function(id){ document.getElementById(id).addEventListener("input", scTouchTime); });
-document.getElementById("scCancel").addEventListener("click", scCloseAdd);
-scMask.addEventListener("click", function(e){ if(e.target === scMask) scCloseAdd(); });
+document.getElementById("scCancel").addEventListener("click", requestTimerClose);
+scMask.addEventListener("click", function(e){ if(e.target === scMask) requestTimerClose(); });
 scSheet.addEventListener("submit", function(e){
   e.preventDefault();
   var now = Date.now(), x = scEditId && scFind(scEditId);
@@ -8535,7 +8576,7 @@ scSheet.addEventListener("submit", function(e){
     warn("倒计时已被修改或删除。请先复制备注，再重新打开。");return;
   }
   var t = (x && !scTimeTouched) ? x.target : scFormTarget();
-  if(!t){ scPaintForm(); return; }
+  if(!t){ scPaintForm(); document.getElementById("scPreview").scrollIntoView({block:"nearest"}); return; }
   var title = scTitle.value.trim();
   if(!title){                            /* 没起名字就用时间当名字，列表里也分得清 */
     title = scKind() === "at" ? scWhen(t) + " 到点" : scDur(t - now) + "倒计时";
@@ -8756,7 +8797,7 @@ scSafe(function(){
 /* 两张底部弹窗也登记进「下拉关闭」；表单跟打开时比有改动，拉掉前问一句 */
 scSafe(function(){
 SHEETS.splice(SHEETS.length - 1, 0,        /* 插在「放弃修改」确认框前面：数组顺序 = DOM 顺序，它要盖在最上面 */
-  {mask: scMask,   sheet: scSheet, close: scCloseAdd, dirty: function(){ return scFormSnap() !== scOrig; }},
+  {mask: scMask,   sheet: scSheet, close: scCloseAdd, saveName: "倒计时", dirty: function(){ return scFormSnap() !== scOrig; }},
   {mask: scCfMask, sheet: document.getElementById("scCfSheet"), close: scCfClose, noDrag: true}
 );
 });

@@ -62,21 +62,56 @@ async function test(browser,type,width){
    }else await hit(card);
    const note="切到第二个账号\n明天再看";
    await p.locator("#scNote").fill(note);
-   await quota(true);await hit("#scStart");assert.ok(await p.locator("#scMask").isVisible());
+   const outside=async()=>{
+     const sheet=await p.locator("#scSheet").boundingBox();
+     if(touch){assert.ok(sheet.y>2);await p.touchscreen.tap(width/2,sheet.y/2);}
+     else await p.mouse.click(16,300);
+   };
+   const checkPrompt=async()=>{
+     assert.ok(await p.isVisible("#dcSave"),"退出倒计时前应能保存");
+     assert.equal(await p.innerText("#dcSave"),"保存倒计时");
+     assert.ok(await p.locator("#scSheet").evaluate(el=>el.inert));
+     assert.ok(await p.locator("#dcSheet").evaluate(el=>el.scrollWidth<=el.clientWidth));
+   };
+   await outside();await checkPrompt();await hit("#dcKeep");
+   assert.equal(await p.inputValue("#scNote"),note);
+   await p.keyboard.press("Escape");await checkPrompt();await p.keyboard.press("Escape");
+   assert.equal(await p.inputValue("#scNote"),note);
+   if(touch&&type==="chromium"){
+     await p.locator("#scSheet").evaluate(el=>{document.activeElement.blur();el.scrollTop=0});
+     const title=await p.locator("#scSheetTitle").boundingBox();
+     const s=await p.context().newCDPSession(p);
+     for(let i=0;i<=12;i++)await s.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{x:width/2,y:title.y+10+18*i}]});
+     await s.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     await checkPrompt();await hit("#dcKeep");await wait(360);
+   }
+   await quota(true);await outside();await checkPrompt();await hit("#dcSave");assert.ok(await p.locator("#scMask").isVisible());
    assert.equal(await p.locator("#scNote").inputValue(),note);
-   await quota(false);await hit("#scStart");await wait(330);await p.reload();await wait(350);
+   assert.ok(await p.isVisible("#scSaveError"));
+   await quota(false);await outside();await hit("#dcSave");await wait(330);await p.reload();await wait(350);
    if(!await card.isVisible())await hit("#scBtn");
    await card.waitFor();assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").target),stamp);
    assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").note),note);
    assert.equal(await card.locator(".sc-note").textContent(),note);
+   assert.ok(await card.locator(".sc-note").evaluate(el=>{
+     const style=getComputedStyle(el);
+     return el.childElementCount===0 && style.backgroundColor!=="rgba(0, 0, 0, 0)" &&
+       parseFloat(style.fontSize)>=15 && el.getBoundingClientRect().width>0;
+   }),"备注应有同色底，只有文字");
+   assert.ok(await p.locator(".sc-note").evaluateAll(nodes=>nodes.every(el=>
+     el.getBoundingClientRect().right<=el.closest(".sc-main").getBoundingClientRect().right+1)));
    assert.ok(await p.evaluate(()=>Array.from(document.querySelectorAll(".sc-top")).every(row=>{
      const [left,right]=[row.querySelector(".sc-title"),row.querySelector(".sc-sub")].map(el=>el.getBoundingClientRect());
      return left.right<=right.left+1||left.bottom<=right.top+1;
    })&&document.documentElement.scrollWidth<=innerWidth));
    await shot("备注");await hit(card);await p.locator("#scNote").fill("");await hit("#scCancel");
+   await checkPrompt();await hit("#dcDrop");
    assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").note),note);
    await hit(card);await p.locator("#scNote").fill("");await hit("#scStart");
    assert.equal(await card.locator(".sc-note").count(),0);
+   await hit(card);await outside();assert.ok(!await p.isVisible("#scMask"));
+   await hit("#addBtn");await p.fill("#scTitle","临时草稿");await outside();await checkPrompt();
+   await hit("#dcDrop");assert.equal(await p.locator("#scList [data-sc]").count(),3);
    const order=()=>p.locator("#scList [data-sc]").evaluateAll(nodes=>nodes.map(n=>n.dataset.sc));
    const drag=async(cancel=false)=>{
      const first=await p.locator("#scList [data-sc]").first().boundingBox(),second=await p.locator("#scList [data-sc]").nth(1).boundingBox();
@@ -103,6 +138,11 @@ async function test(browser,type,width){
      assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").target),stamp);
      if(!touch){
        await card.click({button:"right"});await shot("右键");
+       assert.deepEqual(await p.locator("#cmOpts > .cm-group").evaluateAll(groups=>
+         groups.map(g=>Array.from(g.children,b=>b.dataset.act))),[["pin","note","edit"],["later","ack"]]);
+       assert.equal(await p.locator("#cmOpts > .danger").count(),1);
+       assert.equal(await p.locator("#cmOpts .cm-tools .cm-ic").evaluateAll(icons=>
+         new Set(icons.map(icon=>getComputedStyle(icon).color)).size),3);
        const action=label=>p.locator("#cmOpts").getByText(label,{exact:true});
        await hit(action("备注"));assert.equal(await p.evaluate(()=>document.activeElement.id),"scNote");await hit("#scCancel");
        await card.click({button:"right"});await hit(action("删除"));await hit("#scCfCancel");
@@ -110,7 +150,7 @@ async function test(browser,type,width){
        await card.click({button:"right"});await hit(action("置顶"));assert.equal((await order())[0],"s0");
        await card.click({button:"right"});await hit(action("取消置顶"));
        const act=async label=>{await card.click({button:"right"});await hit(action(label))};
-       await act("延后10分");assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").target),stamp+600000);
+       await act("延后 10 分钟");assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").target),stamp+600000);
        await act("提前完成");await hit("#scList .sc-fold");
        assert.equal(await card.getAttribute("data-lane"),"done");
        await act("再来一次");assert.equal(await card.getAttribute("data-lane"),"run");
