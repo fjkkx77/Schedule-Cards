@@ -380,7 +380,7 @@
   }
   function drafts(data, input, base, groups, history = []){
     if(!Array.isArray(data?.events)) return [];
-    return data.events.slice(0, 16).flatMap(item => {
+    return data.events.flatMap(item => {
       if(!item || typeof item !== "object") return [];
       const source = clean(item.source, 800);
       if(!quoted(input, source)) return [];
@@ -999,7 +999,10 @@
     const command = value ? source.slice(0,source.lastIndexOf(value)) + source.slice(source.lastIndexOf(value)+value.length) : source;
     if(!changeEvidence[action].test(command) && !(action === "color" && /换成|改成|设成|设为|换个|改个/.test(command) && /色$/.test(value))) return null;
     if(/(?:别|不要|不用|无需|请勿|不必|不想|先不|能不能不|可以不|如果|假如|要是|之前|撤销删除|撤回删除)/.test(command)) return null;
-    if(/(?:怎么|如何|会不会|能否恢复).*(?:删除|删掉|归档|置顶)|(?:删除|删掉|归档|置顶).*(?:会怎样|了怎么办|过吗|了吗)|全部|一并|全都|批量|所有|好几(?:个|张)|[两三四五六七八九十\d]+(?:张|条)/.test(command)) return null;
+    const ordinal=action==="date"&&/^(?:第([零一二两三四五六七八九十0-9]+)|最后一|倒数第([零一二两三四五六七八九十0-9]+))[张条项](?:日程|卡片)?$/.exec(norm(target));
+    const position=ordinal&&(ordinal[1]?integer(ordinal[1]):-integer(ordinal[2]||"一"));
+    if(ordinal&&!position)return null;
+    if(/(?:怎么|如何|会不会|能否恢复).*(?:删除|删掉|归档|置顶)|(?:删除|删掉|归档|置顶).*(?:会怎样|了怎么办|过吗|了吗)|全部|一并|全都|批量|所有|好几(?:个|张)|[两三四五六七八九十\d]+(?:张|条)/.test(ordinal?command.replace(target,""):command)) return null;
     const noteOnly = action === "note" && /(?:删除|删掉|清除|清空|去掉|移除).{0,2}(?:备注|附注)|(?:备注|附注).{0,2}(?:删除|删掉|清除|清空|去掉|移除)/.test(command);
     const removing = changeEvidence.delete.test(command) && !noteOnly;
     if(removing !== (action === "delete") || changeEvidence.restore.test(command) !== (action === "restore") ||
@@ -1009,17 +1012,21 @@
     const demonstrative = /(?:这|那|刚才的?|上一)(?:个|张|条|一张|一条)(?:卡片|日程|事项|事件)?|(?:刚才|上一张)(?:那张|那条|的卡片|的日程)/;
     const pronoun = target ? demonstrative.test(target) : demonstrative.test(command);
     const implicitDate = !target && action === "date" && /^(?:请|帮我|把它|给我)?(?:改|调|挪|移|换)(?:到|成|为|至)[吧呢吗啊？?。！!]*$/.test(norm(command));
-    const reference = !names.length && (pronoun || implicitDate);
+    const reference=!!position||(!names.length&&(pronoun||implicitDate));
     if(!names.length && !reference) return null;
     if(target && names.length){
-      const subject = norm(target).replace(/^(?:我的|我这张|我那张)/,"").replace(/(?:的)?(?:日程卡片|卡片|日程|事项|事件)$/,"");
-      if(!subject || !norm(names.join("")).includes(subject)) names.splice(0,names.length,subject || target);
+      // Keep qualifiers, owners and versions intact. Strip only trailing demonstratives.
+      const subject = norm(target).replace(/^(?:我的|我这张|我那张)/,"")
+        .replace(/(?:的)?(?:日程卡片|卡片|日程|事项|事件)$/,"")
+        .replace(/(?:的)?[这那]一?[张条个]$/,"");
+      if(!subject) return null;
+      names.splice(0,names.length,subject);
     }
     if(["date","time","title","group","note","color"].includes(action) && !value &&
        !(action === "group" && /不分组|移出(?:这个|该|原)?分组|取消分组/.test(command)) &&
        !(action === "time" && /清空|清除|取消|去掉/.test(command)) &&
        !(action === "note" && /清空|清除|删掉|删除|去掉|移除/.test(command))) return null;
-    return {action, names, reference, value, archived:/已归档|归档区|归档的/.test(command)};
+    return {action, names, reference, ...(position?{position}:{}), value, archived:/已归档|归档区|归档的/.test(command)};
   }
   function intent(data, input){
     const requested = data?.intent;
@@ -1194,5 +1201,5 @@
       reader.releaseLock();
     }
   }
-  return {queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
+  return {integer, selection, queryGroup, timeExpressions, queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });

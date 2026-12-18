@@ -630,17 +630,21 @@ body.sc-mode .toolbar, body.sc-mode .od-bar, body.sc-mode #odHead, body.sc-mode 
 /* 倒计时数字：数字大、单位小；等宽数字 + 分秒固定两位——每秒跳动时整行宽度不变，不会左右抖。
    主页大数字用的是比例数字（用户要求三位数收窄），这里故意不同：那边不跳，这边每秒都跳 */
 .sc-num{display:flex;align-items:baseline;flex-wrap:wrap;font-variant-numeric:tabular-nums;line-height:1.15}
+/* 每秒重画的数字不能成为触摸起点，避免节点替换后收不到移动和松手。 */
+.sc-card .sc-num > *{pointer-events:none}
 .sc-num b{font-size:clamp(28px,9vw,36px);font-weight:800;letter-spacing:-.5px;color:var(--text)}
 .sc-num i{font-style:normal;font-size:14px;font-weight:700;color:var(--text-2);margin:0 7px 0 3px}
 .sc-num i:last-child{margin-right:0}
 .sc-num .sc-pre{font-size:14px;font-weight:800;color:inherit;margin-right:8px}
 
+body.sc-mode{overflow-x:clip}
 .sc-card{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   --c:#2f86f6;--cd:#2670d0;
   position:relative;display:block;width:100%;text-align:left;color:inherit;
   background:var(--surface);border-radius:var(--radius-card);box-shadow:var(--shadow);
   overflow:hidden;margin:0 0 12px;cursor:pointer;
-  touch-action:pan-y pinch-zoom;              /* 横向手势归左滑，纵向照常滚动 */
+  touch-action:pan-y pinch-zoom;              /* 横向手势归左右滑，纵向照常滚动 */
   -webkit-tap-highlight-color:transparent;
 }
 /* 按下反馈统一由「按下反馈」那段 JS（pressStart）做，见 CSS「按下反馈」 */
@@ -650,6 +654,11 @@ body.sc-mode .toolbar, body.sc-mode .od-bar, body.sc-mode #odHead, body.sc-mode 
 /* 标题至少留 7 个字宽：放不下时「目标 …」自己换到标题下面一行，而不是把标题挤成一列一行三个字
    （320 宽的超时卡片右边还有「知道了」，2026-09-26 加「目标」两个字后被挤到每行 3 个字） */
 .sc-title{flex:1 1 7em;font-size:18px;font-weight:800;color:var(--text);min-width:0;overflow-wrap:anywhere}
+.sc-title.has-note{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px .5em}
+.sc-title.has-note .sc-name{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.sc-note{flex:1 1 4em;min-width:0;font-size:14px;font-weight:500;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scNote{display:block;box-sizing:border-box;width:100%;font-size:16px;min-height:48px;max-height:22dvh;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);padding:10px 12px;resize:vertical;overscroll-behavior:contain}
+#scSaveError{color:var(--lsw-del-fg);font-size:14px;overflow-wrap:anywhere}
 .sc-sub{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--text-3)}
 .sc-bar{height:6px;border-radius:99px;background:var(--surface-2);margin-top:12px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
 .sc-bar span{display:block;height:100%;border-radius:99px;background:var(--c);transition:width .9s linear}
@@ -863,7 +872,7 @@ body.dragging{user-select:none;-webkit-user-select:none;touch-action:none}
 .drag-lift .card, .drag-lift .row{opacity:.96}
 /* 松手落位那几百毫秒：被拖的那张仍盖在别的卡上面 */
 .drag-landing{z-index:50;position:relative}
-body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head{pointer-events:none}
+body.just-dragged .card, body.just-dragged .row, body.just-dragged .group-head, body.just-dragged .sc-card{pointer-events:none}
 
 /* ============ 左滑：置顶 / 删除 ============
    卡片本身往左平移，露出垫在它后面的两块按钮。按钮层只在滑动时才临时插进 DOM
@@ -1781,6 +1790,17 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ai-panel textarea:focus,.ai-panel input:focus-visible,.ai-entry:focus-visible{outline:2px solid #2f86f6;outline-offset:1px}
 .ai-tools,.ai-result-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
 .ai-tools .btn,.ai-draft .btn,.ai-reply-components>.btn{min-height:44px;width:auto;padding:7px 10px;white-space:normal}
+.ai-adjust{display:grid;gap:10px;min-width:0;padding:12px;border-radius:14px;background:var(--surface)}
+.ai-conditions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ai-conditions>:not(label),.ai-conditions>label:last-of-type{grid-column:1/-1}
+.ai-adjust label{display:grid;gap:5px;color:var(--text-2);font-size:13px;min-width:0}
+.ai-adjust input,.ai-adjust select{width:100%;min-width:0;min-height:44px;font-size:16px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 9px}
+.ai-adjust .ai-tools>*{flex:1 1 auto}
+.ai-adjust button[aria-pressed=true]{outline:2px solid var(--lsw-pin-fg);outline-offset:-2px;color:var(--lsw-pin-fg)}
+.ai-move{display:grid;gap:8px;min-width:0}
+.ai-adjust[hidden],.ai-move[hidden]{display:none}
+.ai-status{overflow-wrap:anywhere;max-height:22dvh;overflow-y:auto}
+.ai-result-set .ai-meta{overflow-wrap:anywhere}
 .ai-panel .btn:disabled{opacity:.55;cursor:default}
 .ai-key{display:grid;gap:7px}
 .ai-meta,.ai-source,.ai-status,.ai-privacy{margin:0;color:var(--text-2);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
@@ -2336,6 +2356,11 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       <label for="scTitle">名称</label>
       <input type="text" id="scTitle" maxlength="40" placeholder="比如：开会、泡面好了" enterkeyhint="done">
     </div>
+    <div class="field">
+      <label for="scNote">备注</label>
+      <textarea id="scNote" maxlength="500" rows="2" placeholder="选填，显示在名称后面"></textarea>
+    </div>
+    <p id="scSaveError" role="alert" hidden></p>
     <div class="modes sc-modes" role="radiogroup" aria-label="怎么定时间">
       <input type="radio" name="scKind" id="scKindIn" value="in" checked><label for="scKindIn">多久后</label>
       <input type="radio" name="scKind" id="scKindAt" value="at"><label for="scKindAt">到点</label>
@@ -2411,8 +2436,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=19"></script>
-<script src="dialogue.js?v=1"></script>
+<script src="schedule-ai.js?v=20"></script>
+<script src="dialogue.js?v=2"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -2507,8 +2532,42 @@ function orderMin(){
   return m;
 }
 function save(){
-  try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){}
-  gsSafe(gsReconcile);      /* 日程变了，分组名册跟着对一遍（只写名册自己那份存储） */
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }catch(e){ return false; }
+  gsSafe(gsReconcile);
+  return true;
+}
+// Synchronous edits only. Do not enqueue a change, dismiss a form or publish success
+// until the main document is stored. Preserve object identities for retry handlers.
+var stagingGroups=false;
+function commitSchedules(edit,failed){
+  const original=state.events.slice(), copies=original.map(ev=>({...ev}));
+  const expanded=state.expanded.slice(), roster=gs.items.map(g=>({...g})), dirty=gsDirty;
+  let stored=false;
+  stagingGroups=true;
+  try{
+    edit();
+    stored=save();
+  }finally{
+    stagingGroups=false;
+    if(!stored){
+      original.forEach((ev,i)=>{
+        for(const k of Object.keys(ev))if(!Object.hasOwn(copies[i],k))delete ev[k];
+        Object.assign(ev,copies[i]);
+      });
+      state.events=original;
+      state.expanded=expanded;
+      gs.items=roster;
+      gsDirty=dirty;
+    }
+  }
+  if(!stored){
+    const message="本机未保存。请检查浏览器存储空间和权限，然后重试。";
+    if(failed)failed(message); else notify("保存失败",message);
+    return false;
+  }
+  if(gsDirty&&!gsBroken&&!gsSave())notify("日程已存到本机","分组名册写入失败，请检查存储空间。");
+  queueSync();
+  return true;
 }
 /* 示例数据。两个关键点：
    ① id 固定（不是随机的）——否则两台设备各自生成一套，合并时会被当成不同的条目，变成每条两份
@@ -2582,7 +2641,10 @@ function gsLoad(){
   });
   gsReady = true;
 }
-function gsSave(){ try{ localStorage.setItem(GS_KEY, JSON.stringify(gs)); }catch(e){} }
+function gsSave(){
+  if(stagingGroups)return true;
+  try{ localStorage.setItem(GS_KEY, JSON.stringify(gs)); return true; }catch(e){ return false; }
+}
 function gsFind(name){
   for(var i = 0; i < gs.items.length; i++){ if(gs.items[i].id === "g:" + name) return gs.items[i]; }
   return null;
@@ -3014,31 +3076,35 @@ function arStamp(ts){
   return ymd(d) + " " + WEEK[d.getDay()] + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
 }
 
-function arArchive(id){
+function arArchive(id,failed){
   var ev = lswEvent(id);
   if(!ev || ev.deletedAt || isArchived(ev)) return;
   lswClose(false);
-  var now = Date.now();
-  ev.archivedAt = now;
-  ev.updatedAt = now;
-  delete ev.demo;                     /* 动过的示例就是你自己的数据了（同置顶） */
-  save(); queueSync(); render();
+  if(!commitSchedules(()=>{
+    var now = Date.now();
+    ev.archivedAt = now;
+    ev.updatedAt = now;
+    delete ev.demo;                     /* 动过的示例就是你自己的数据了（同置顶） */
+  },failed))return false;
+  render();
   arPulse();
 }
-function arRestore(id){
+function arRestore(id,failed){
   var ev = lswEvent(id);
   if(!ev || ev.deletedAt || !isArchived(ev)) return;
   lswClose(false);
-  var now = Date.now();
-  var g = (ev.group || "").trim();
-  if(!isPinned(ev)) ev.order = joinOrder(ev, g);   /* 回原分组眼下的位置，不把分组拽走（同取消置顶） */
-  delete ev.archivedAt;
-  ev.updatedAt = now;
-  if(g){
-    gsSafe(function(){ gsEnsure(g, now); });       /* 原分组删掉了的话，回来时把它建回来 */
-    if(!isExpanded(g)) state.expanded.push(g);     /* 回去就看得见（同新建日程） */
-  }
-  save(); queueSync(); render();
+  if(!commitSchedules(()=>{
+    var now = Date.now();
+    var g = (ev.group || "").trim();
+    if(!isPinned(ev)) ev.order = joinOrder(ev, g);   /* 回原分组眼下的位置，不把分组拽走（同取消置顶） */
+    delete ev.archivedAt;
+    ev.updatedAt = now;
+    if(g){
+      gsSafe(function(){ gsEnsure(g, now); });       /* 原分组删掉了的话，回来时把它建回来 */
+      if(!isExpanded(g)) state.expanded.push(g);     /* 回去就看得见（同新建日程） */
+    }
+  },failed))return false;
+  render();
 }
 /* 归档后卡片从主页消失：右上角的归档按钮跳一下，告诉用户它去哪了 */
 function arPulse(){
@@ -4701,6 +4767,14 @@ fileInput.addEventListener("change", function(){
       var d = JSON.parse(String(fr.result));
       var arr = Array.isArray(d) ? d : (d && d.events);
       if(!Array.isArray(arr)) throw new Error("格式不对");
+      const names=[...new Set([...arr.map(x=>x?.group),...(Array.isArray(d?.groups)?d.groups.map(g=>g?.name):[])]
+        .filter(n=>typeof n==="string"&&n.trim()).map(n=>n.trim()))];
+      const invalid=names.filter(n=>!validGroupName(n));
+      if(invalid.length){
+        const collisions=names.filter(n=>names.some(other=>other!==n&&other.slice(0,12)===n.slice(0,12)));
+        throw new Error("以下分组超过 12 字或含换行，请在备份副本中改名后重试："+invalid.join("、")+
+          (collisions.length?"。截短后会重名："+collisions.join("、"):"")+"。未更改本机数据。");
+      }
       var clean = [];
       /* 导入的每一条都记成「现在改的」：沿用备份里的旧修改时间的话，开着同步时云端那份更新，
          合并按修改时间取新的，导入几秒后就被冲回去；备份后删过的也会被墓碑再删一次（2026-10-08 实测） */
@@ -4712,7 +4786,7 @@ fileInput.addEventListener("change", function(){
           title: String(x.title || "未命名"),
           date: x.date,
           mode: (x.mode === "down" || x.mode === "up") ? x.mode : "auto",
-          group: typeof x.group === "string" ? x.group.trim().slice(0,12) : "",
+          group: typeof x.group === "string" ? x.group.trim() : "",
           pinned: x.pinned === true,
           time: validTime(x.time) ? x.time : "",      /* 原来正则里 \d 丢了反斜杠，导入时时刻全被清掉 */
           excl: x.excl === true,
@@ -4737,7 +4811,7 @@ fileInput.addEventListener("change", function(){
       gsSafe(function(){
         var want = Object.create(null);
         (Array.isArray(d && d.groups) ? d.groups : []).forEach(function(g){
-          var nm = g && typeof g.name === "string" ? g.name.trim().slice(0, 12) : "";
+          var nm = g && typeof g.name === "string" ? g.name.trim() : "";
           if(nm) want[nm] = {order: typeof g.order === "number" ? g.order : undefined,
                              color: /^#[0-9a-fA-F]{6}$/.test(g.color || "") ? g.color : ""};
         });
@@ -5056,7 +5130,7 @@ function openGroupMenu(name, anchor, fromKeyboard){
    标题（色点 + 日程名）→ 一组白底选项（字在左、图标在右、中间细线）→ 单独的「取消」。颜色用本站变量，深色主题自动跟。
    #cmMask 是独立浮层：已登记进左滑 touchstart、拖拽 pointerdown、ptrOverlayOpen、Esc 四处守卫 + SHEETS（noDrag）。
    · 只认鼠标：安卓长按也会发 contextmenu，会和长按拖动抢，所以看最近一次 pointerdown 的 pointerType
-   · 收起的一摞不弹（看不清点的是哪张，照左滑「收起的一摞不参与」）；短期倒计时不在 #board 里，不受影响 */
+   · 收起的一摞不弹。短期倒计时使用同一面板，动作来自自己的 scActions。 */
 var cmMask = document.getElementById("cmMask");
 var cmId = null;
 var cmLastPtr = "";
@@ -5070,6 +5144,15 @@ function cmBlocked(){
 document.addEventListener("contextmenu", function(e){
   if(!cmMask.hidden){ e.preventDefault(); cmClose(); return; }   /* 面板开着时在遮罩上右键：只关面板，不出浏览器菜单 */
   if(cmLastPtr && cmLastPtr !== "mouse") return;            /* 触屏长按 / 手写笔：保持浏览器原样 */
+  var timer = e.target.closest("#scList [data-sc]");
+  if(timer && scView && !cmBlocked()){
+    var x = scFind(timer.dataset.sc);
+    if(!x || x.deletedAt) return;
+    e.preventDefault();
+    if(scSwipe) scSwipe.close(false);
+    cmOpen(x,true);
+    return;
+  }
   var el = e.target.closest && e.target.closest("#board .card[data-id], #board .row[data-id]");
   if(!el || cmBlocked()) return;
   var st = el.parentElement && el.parentElement.closest(".stack");
@@ -5079,7 +5162,7 @@ document.addEventListener("contextmenu", function(e){
   e.preventDefault();
   cmOpen(ev);
 });
-function cmOpen(ev){
+function cmOpen(ev, short=false){
   if(lswOpen) lswClose(false);
   var id = ev.id;
   cmId = id;
@@ -5087,12 +5170,19 @@ function cmOpen(ev){
   dot.style.background = ev.color || "#2f86f6";
   document.getElementById("cmTitleTxt").textContent = ev.title || "未命名";
   var g = (ev.group || "").trim(), sub = document.getElementById("cmSub");
-  sub.textContent = isArchived(ev) ? "已归档" : isPinned(ev) ? "已置顶" : g ? "在「" + g + "」分组里" : "";
-  sub.hidden = !sub.textContent;
-  var items = isArchived(ev)
-    ? [["移回主页", LSW_ICO_OUT, arRestore, "restore"]]                                  /* 归档区：同左滑，没有置顶 */
-    : [[isPinned(ev) ? "取消置顶" : "置顶", LSW_ICO_PIN, lswTogglePin, "pin"], ["归档", LSW_ICO_ARC, arArchive, "arc"]];
-  items.push(["删除", LSW_ICO_DEL, cfOpen, "del", true]);                                /* 照旧弹正中的确认框 */
+  var items;
+  if(short){
+    sub.textContent="目标 "+scWhen(ev.target);
+    sub.hidden=false;
+    items=scActions(ev).map(a=>[a.label,a.icon,a.onClick,a.key,a.key==="del"]);
+  }else{
+    sub.textContent = isArchived(ev) ? "已归档" : isPinned(ev) ? "已置顶" : g ? "在「" + g + "」分组里" : "";
+    sub.hidden = !sub.textContent;
+    items = isArchived(ev)
+      ? [["移回主页", LSW_ICO_OUT, arRestore, "restore"]]                                  /* 归档区：同左滑，没有置顶 */
+      : [[isPinned(ev) ? "取消置顶" : "置顶", LSW_ICO_PIN, lswTogglePin, "pin"], ["归档", LSW_ICO_ARC, arArchive, "arc"]];
+    items.push(["删除", LSW_ICO_DEL, cfOpen, "del", true]);                                /* 照旧弹正中的确认框 */
+  }
   var box = document.getElementById("cmOpts");
   box.innerHTML = "";
   items.forEach(function(it){
@@ -5187,6 +5277,7 @@ function closeGroupSheet(){
 }
 /* 主页新建分组（右上角 ⋯ →「＋ 新建分组」）：只在名册里登记一个空分组，日程数据不动。
    和「删空的分组留着」是同一套：排在最后、下面一行「＋ 添加日程」，跟着名册同步（space=groups） */
+function validGroupName(name){return !!name.trim()&&name.trim().length<=12&&!/[\r\n]/.test(name);}
 function groupExists(name){
   if(boardEvents().some(function(e){ return (e.group || "").trim() === name; })) return true;
   var rec = gsBroken ? null : gsFind(name);
@@ -6096,25 +6187,27 @@ form.addEventListener("submit", function(e){
   var now = Date.now(), created;
   /* 存的是不是归档的：按这条此刻的状态，不按打开表单时的 formFreeze——编辑期间同步可能刚把它归档 / 移回 */
   var savingAr = !!(editingId && isArchived(lswEvent(editingId)));
-  if(editingId){
-    for(var i=0;i<state.events.length;i++){
-      if(state.events[i].id === editingId){
-        updateSchedule(state.events[i],{title,date,mode,group,time:formTime,excl:exclState,
-          color:pickedColor(),pinned:pinnedNow,note},now);
+  if(!commitSchedules(()=>{
+    if(editingId){
+      for(var i=0;i<state.events.length;i++){
+        if(state.events[i].id === editingId){
+          updateSchedule(state.events[i],{title,date,mode,group,time:formTime,excl:exclState,
+            color:pickedColor(),pinned:pinnedNow,note},now);
+        }
       }
+    }else{
+      created = addSchedule({title:title, date:date, mode:mode, group:group, time:formTime,
+        excl:exclState, color:pickedColor(), pinned:pinnedNow, note:note}, now);
     }
-  }else{
-    created = addSchedule({title:title, date:date, mode:mode, group:group, time:formTime,
-      excl:exclState, color:pickedColor(), pinned:pinnedNow, note:note}, now);
-  }
-  /* 往这个分组里存了东西 = 明确要这个分组：名册里没有就登记，删过就恢复 */
-  /* 归档的日程不算：它不在主页上，不该因此登记 / 复活一个分组（同 gsReconcile 只看 boardEvents） */
-  if(editingId && group && !savingAr) gsSafe(function(){ gsEnsure(group, now); });
-  /* 新东西刚放进某个分组，就把那个分组展开，免得看不见自己刚存的那条 */
-  if(editingId && group && !savingAr && !isExpanded(group)) state.expanded.push(group);
-  pruneExpanded();
+    /* 往这个分组里存了东西 = 明确要这个分组：名册里没有就登记，删过就恢复 */
+    /* 归档的日程不算：它不在主页上，不该因此登记 / 复活一个分组（同 gsReconcile 只看 boardEvents） */
+    if(editingId && group && !savingAr) gsSafe(function(){ gsEnsure(group, now); });
+    /* 新东西刚放进某个分组，就把那个分组展开，免得看不见自己刚存的那条 */
+    if(editingId && group && !savingAr && !isExpanded(group)) state.expanded.push(group);
+    pruneExpanded();
+  }))return;
   var afterSave = aiFormOnSave;
-  save(); queueSync(); closeForm(); render();
+  closeForm(); render();
   if(afterSave && created) afterSave(created);
 });
 
@@ -6536,6 +6629,7 @@ var DRAG_HOLD = 450;      /* 按住多久算"拿起来" */
 var DRAG_SLOP = 10;       /* 按住期间手指动超过这么多，就当是滚动/下拉，取消长按 */
 
 var dragTimer = null, dragOn = false, dragEl = null, dragItems = null, dragTouch = false;
+var dragShort = null;
 var dragFrom = 0, dragTo = 0, dragStartY = 0, dragOffset = 0, dragH = 0, dragRects = null;
 var dragV = 0, dragLastY = 0, dragLastT = 0;   /* 手指速度（px/ms，指数平滑），松手落位时交给弹簧 */
 /* 一只手拖、另一只手滑页面找位置（2026-10-15 用户要的；iPhone 主屏幕拖着图标时另一根手指能翻页，是同一个思路）：
@@ -6575,10 +6669,17 @@ function deTick(now){
 }
 
 /* 「只看已过期」只是筛出来的一部分，在里面拖动重排会把 order 改乱，不开放 */
-function dragEnabled(){ return state.sort === "manual" && !odView && !arView && !fvView && !selMode; }
+function dragEnabled(){ return scView || state.sort === "manual" && !odView && !arView && !fvView && !selMode; }
 
 /* 从被按住的元素往上找：它属于哪个容器、容器里的同级项有哪些 */
 function dragScope(target){
+  if(scView){
+    const item=target.closest("#scList .sc-card");
+    if(!item || target.closest("button") || scSwipe?.isOpen() || scSwipe?.active() ||
+       !scMask.hidden || !scCfMask.hidden || document.body.classList.contains("just-dragged")) return null;
+    const box=item.parentElement,items=[...box.querySelectorAll('[data-lane="'+item.dataset.lane+'"]')];
+    return items.length>1?{item,box,items,short:true}:null;
+  }
   var item = target.closest(".pinned > .card, .pinned > .row, .stack-item, .cards > .card, .list > .row, .group");
   if(!item) return null;
   /* 分组区块只能整体拖，且必须是从它的标题栏起手，避免和"点卡片"抢 */
@@ -6601,6 +6702,13 @@ function dragScope(target){
 function dragCancelHold(){ clearTimeout(dragTimer); dragTimer = null; }
 
 function dragBegin(scope, clientY, byTouch){
+  if(!scope.item.isConnected || dragOn) return;
+  if(scope.short){
+    if(!scView || scSwipe?.active() || scSwipe?.isOpen()) return;
+    scSwipe?.forget();
+    window.getSelection()?.removeAllRanges();
+    dragShort={lane:scope.item.dataset.lane,version:fingerprint(sc.items)};
+  }
   pressEnd(true);          /* 按下的缩放收掉：拖动有自己的「拿起来」样子 */
   dragOn = true;
   dragTouch = !!byTouch;
@@ -6621,6 +6729,7 @@ function dragBegin(scope, clientY, byTouch){
   dragRects = dragItems.map(function(n){ return n.getBoundingClientRect(); });
   dragH = dragRects[dragFrom].height +
           (scope.box.classList.contains("stack") ? stackGap() : (parseFloat(getComputedStyle(scope.box).rowGap) || 10));
+  if(dragShort) dragH=dragRects[dragFrom].height+dragRects[1].top-dragRects[0].bottom;
   /* ↑ 同级项之间的间距读 CSS 实际值：原先写死「卡片 14 / 列表 10」，列表视图改成每组一个框后间距变了（2026-09-26） */
   /* 记下每一项当前的 transform，拖动时在它基础上叠加偏移（堆叠里的项本来就带 transform） */
   dragItems.forEach(function(n){
@@ -6664,14 +6773,34 @@ function dragMove(clientY){
     else if(i > dragFrom && bottom > middle) to++;
   });
   dragTo = to;
+  if(dragShort){
+    // 落点按真实位置判断，阻尼只影响预览，不能越过分区和屏幕边缘。
+    const scroll=pageY-clientY, lo=Math.max(dragRects[0].top,scroll);
+    const hi=Math.min(dragRects.at(-1).bottom,scroll+innerHeight);
+    const max=Math.min(start.height,innerHeight)/3;
+    const edge=Math.min(Math.max(top,lo),Math.max(lo,hi-start.height));
+    const excess=top-edge, damp=excess*.76;
+    dragOffset=edge-start.top+damp/(1+Math.abs(damp)/max);
+    dragShort.edge=!!excess;
+    const above=Math.max(0,lo-start.top-dragOffset),below=Math.max(0,start.bottom+dragOffset-hi);
+    dragEl.style.clipPath=above||below?"inset("+above+"px 0 "+below+"px 0)":"";
+  }
   dragPaint();
 }
 
-function dragEnd(commit){
+function dragEnd(commit, pointer){
   if(!dragOn) return;
+  const short=dragShort;
+  if(short && commit){
+    const first=dragRects[0],last=dragRects.at(-1);
+    const y=pointer.clientY+window.pageYOffset-dragScrollY0;
+    commit=pointer.clientX>=first.left && pointer.clientX<=first.right && y>=first.top && y<=last.bottom &&
+           pointer.clientY>=0 && pointer.clientY<=innerHeight;
+    if(commit) dragMove(pointer.clientY);
+  }
   /* 松手前先记下每一项此刻在屏幕上的位置（含拖动的偏移），换好顺序后让它们从这儿弹到新位置。
      原来是直接瞬移：被拖那张从手指下一帧跳到格位，实测卡片视图跳 57px——用户说的「收尾时弹一下」（2026-10-08） */
-  var v = (performance.now() - dragLastT > 100) ? 0 : dragV;   /* 停住超过 100ms 再松手：不带速度 */
+  var v = (short?.edge || performance.now() - dragLastT > 100) ? 0 : dragV;   /* 停住超过 100ms 再松手：不带速度 */
   var liftKey = dragKey(dragEl), before = {};
   dragItems.forEach(function(n){ var k = dragKey(n); if(k) before[k] = n.getBoundingClientRect().top; });
   dragItems.forEach(function(n){
@@ -6680,6 +6809,7 @@ function dragEnd(commit){
     delete n.__base;
   });
   dragEl.classList.remove("drag-lift");
+  if(short){dragEl.style.clipPath="";dragShort=null;}
   document.body.classList.remove("dragging");
   var from = dragFrom, to = dragTo, items = dragItems;
   dragOn = false; dragEl = null; dragItems = null; dragRects = null;
@@ -6690,9 +6820,9 @@ function dragEnd(commit){
   if(commit && to !== from){
     var moved = items.splice(from, 1)[0];
     items.splice(to, 0, moved);
-    commitOrder(items);
+    if(short) scCommitOrder(items,short); else commitOrder(items);
   }else{
-    layoutStacks(false);          /* 没换位就把堆叠的位置复原 */
+    if(short) scRender(); else layoutStacks(false);          /* 没换位就把堆叠的位置复原 */
   }
   var ms = dragLand(before, liftKey, v);
   setTimeout(function(){ document.body.classList.remove("just-dragged"); }, Math.max(350, ms));
@@ -6728,12 +6858,14 @@ function springPts(distance, velocity){
 }
 /* 一项的稳定身份：重画后元素是新的，靠它找回来。卡片看 data-id，整组看组名 */
 function dragKey(n){
+  if(n.dataset.sc) return "s:"+n.dataset.sc;
   if(n.classList.contains("group")){ var st = n.querySelector(".stack, .g-empty"); return st ? "g:" + st.getAttribute("data-group") : null; }   /* .g-empty：空分组没有 .stack，组名记在那行「添加日程」上 */
   var c = n.matches("[data-id]") ? n : n.querySelector("[data-id]");
   return c ? "e:" + c.getAttribute("data-id") : null;
 }
 function dragFind(key){
   var esc = cssStr(key.slice(2));
+  if(key.startsWith("s:")) return document.querySelector('#scList [data-sc="'+esc+'"]');
   if(key.charAt(0) === "g"){
     var st = board.querySelector('.stack[data-group="' + esc + '"], .g-empty[data-group="' + esc + '"]');
     return st && st.closest(".group");
@@ -6757,8 +6889,20 @@ function dragLand(before, liftKey, v){
     var base = el.style.transform || "";        /* 堆叠里的项本身带 transform，在它上面叠偏移 */
     /* 关键帧只动 transform：原先还带了投影渐隐（filter: drop-shadow），WebKit 实测每帧多花 30%~50% 绘制，
        滤镜动画也不一定能交给合成器——松手时投影直接收掉，换来落位这一段全程走合成器（2026-10-08） */
+    let bounds;
+    if(k.startsWith("s:")){
+      const lane=el.parentElement.querySelectorAll('[data-lane="'+el.dataset.lane+'"]');
+      const r=el.getBoundingClientRect();
+      bounds={top:lane[0].getBoundingClientRect().top-r.top,bottom:lane[lane.length-1].getBoundingClientRect().bottom-r.bottom};
+    }
     var frames = sp.pts.map(function(p, i){
-      return {offset: i / (sp.pts.length - 1), transform: (base ? base + " " : "") + "translate3d(0," + (d * (1 - p)).toFixed(2) + "px,0)"};
+      const dy=d*(1-p);
+      const frame={offset:i/(sp.pts.length-1),transform:(base?base+" ":"")+"translate3d(0,"+dy.toFixed(2)+"px,0)"};
+      if(bounds){
+        const above=Math.max(0,bounds.top-dy),below=Math.max(0,dy-bounds.bottom);
+        frame.clipPath="inset("+above+"px 0 "+below+"px 0)";
+      }
+      return frame;
     });
     if(lift) el.classList.add("drag-landing");
     var a = el.animate(frames, {duration: sp.ms, easing: "linear"});
@@ -6851,10 +6995,15 @@ document.addEventListener("pointerdown", function(e){
   if(!scope) return;
   var y0 = e.clientY, x0 = e.clientX, byTouch = (e.pointerType === "touch");
   dragCancelHold();
-  dragTimer = setTimeout(function(){ dragBegin(scope, y0, byTouch); dragPaint(); }, DRAG_HOLD);
+  dragTimer = setTimeout(function(){ dragBegin(scope, y0, byTouch); if(dragOn) dragPaint(); }, DRAG_HOLD);
   var watch = function(ev2){
     if(dragOn) return;
-    if(Math.abs(ev2.clientY - y0) > DRAG_SLOP || Math.abs(ev2.clientX - x0) > DRAG_SLOP) dragCancelHold();
+    if(Math.abs(ev2.clientY - y0) <= DRAG_SLOP && Math.abs(ev2.clientX - x0) <= DRAG_SLOP) return;
+    if(scope.short && !byTouch && dragTimer && (ev2.buttons & 1)){
+      dragBegin(scope,y0,false);
+      if(dragOn) dragMove(ev2.clientY);
+    }
+    dragCancelHold();
   };
   var stop = function(){
     dragCancelHold();
@@ -6921,7 +7070,7 @@ function dragTouchEnd(e, cancel){
       dsFinger = null;
       if(!cancel) dsMomentum(v);
     }else if(dragTouchId === null || t.identifier === dragTouchId){
-      dragEnd(!cancel);
+      dragEnd(!cancel,t);
       return;
     }
   }
@@ -6949,7 +7098,7 @@ window.addEventListener("scroll", function(){
   if(window.pageYOffset > dragMaxScroll + 1){ dragScrollTo(dragMaxScroll); return; }   /* 滚轮也封顶（改位置会再触发一次 scroll，那次再重算） */
   dragMove(dragLastClientY);
 }, {passive:true});
-document.addEventListener("pointerup", function(){ if(dragOn && !dragTouch) dragEnd(true); });
+document.addEventListener("pointerup", function(e){ if(dragOn && !dragTouch) dragEnd(true,e); });
 /* 触屏拖动时浏览器一旦判定"这是滚动"就会发 pointercancel 把指针流掐掉，
    所以触屏路径改由下面的 touchmove/touchend 驱动，这里不能跟着把拖拽取消掉 */
 document.addEventListener("pointercancel", function(){ if(dragOn && !dragTouch) dragEnd(false); });
@@ -7290,16 +7439,18 @@ function lswClose(animate){
 /* render() 整块重建时调用：旧节点都没了，只需要把引用丢掉 */
 function lswForget(){ lswOpen = null; lsw = null; }
 
-function lswTogglePin(id){
+function lswTogglePin(id,failed){
   var ev = lswEvent(id);
   if(!ev) return;
   lswClose(false);
-  var now = Date.now();
-  if(isPinned(ev)) ev.order = joinOrder(ev, ev.group);   /* 取消置顶：回到原分组眼下的位置，见 joinOrder */
-  ev.pinned = !isPinned(ev);
-  ev.updatedAt = now;
-  delete ev.demo;                     /* 动过的示例就是你自己的数据了，照常同步（同表单保存） */
-  save(); queueSync(); render();
+  if(!commitSchedules(()=>{
+    var now = Date.now();
+    if(isPinned(ev)) ev.order = joinOrder(ev, ev.group);   /* 取消置顶：回到原分组眼下的位置，见 joinOrder */
+    ev.pinned = !isPinned(ev);
+    ev.updatedAt = now;
+    delete ev.demo;                     /* 动过的示例就是你自己的数据了，照常同步（同表单保存） */
+  },failed))return false;
+  render();
   /* 卡片换了区，滚过去并亮一下；回到了收起的分组里就指向那一摞 */
   var el = board.querySelector('[data-id="' + cssStr(id) + '"]');
   if(!el) return;
@@ -7345,14 +7496,16 @@ document.getElementById("cfOk").addEventListener("click", function(){
   if(!mask.hidden) closeForm();
   deleteSchedule(id);
 });
-function deleteSchedule(id){
+function deleteSchedule(id,failed){
   const ev = lswEvent(id);
   if(!ev || ev.deletedAt) return;
   /* 保留墓碑，让另一台设备同步同一次删除。 */
-  ev.deletedAt = ev.updatedAt = Date.now();
-  lswClose(false);
-  pruneExpanded();
-  save(); queueSync(); render();
+  if(!commitSchedules(()=>{
+    ev.deletedAt = ev.updatedAt = Date.now();
+    lswClose(false);
+    pruneExpanded();
+  },failed))return false;
+  render();
 }
 
 /* ---- 手势 ---- */
@@ -7899,11 +8052,44 @@ function scLoad(){
     if(d && Array.isArray(d.items)) sc.items = d.items.filter(function(x){ return x && x.id && typeof x.target === "number"; });
   }catch(e){ sc.items = []; }
 }
-function scSave(){ try{ localStorage.setItem(SC_KEY, JSON.stringify(sc)); }catch(e){} }
+function scSave(){
+  try{localStorage.setItem(SC_KEY,JSON.stringify(sc));return true;}catch(e){return false;}
+}
 function scLive(){ return sc.items.filter(function(x){ return !x.deletedAt; }); }
 function scState(x, now){ return x.doneAt ? "done" : (x.target <= now ? "over" : "run"); }
 function scFind(id){ for(var i = 0; i < sc.items.length; i++){ if(sc.items[i].id === id) return sc.items[i]; } return null; }
-function scTouch(x){ x.updatedAt = Date.now(); scSave(); queueSync(); }
+function scReplace(items){
+  const before=sc.items;
+  sc.items=items;
+  if(!scSave()){
+    sc.items=before;
+    notify("倒计时未保存","请检查浏览器存储空间和权限后重试。");
+  }else queueSync();
+  scRender();
+}
+function scChange(x,change){
+  if(!x || x.deletedAt || !sc.items.includes(x))return;
+  const next={...x,updatedAt:Math.max(Date.now(),(x.updatedAt||0)+1)};
+  change(next);
+  scReplace(sc.items.map(t=>t===x?next:t));
+}
+function scLane(x,now){
+  const state=scState(x,now);
+  return state==="run" && x.pinned?"pins":state;
+}
+function scCommitOrder(items,{lane,version}){
+  const now=Date.now(),rank=new Map(items.map((el,i)=>[el.dataset.sc,i]));
+  const live=scLive().filter(x=>scLane(x,now)===lane);
+  if(!scView || version!==fingerprint(sc.items) || rank.size!==live.length || live.some(x=>!rank.has(x.id))){
+    scRender();
+    notify("倒计时已变化","已更新列表，请重新排序。");
+    return;
+  }
+  scReplace(sc.items.map(x=>{
+    if(!rank.has(x.id) || (x.manualLane===lane && x.order===rank.get(x.id)))return x;
+    return {...x,manualLane:lane,order:rank.get(x.id),updatedAt:Math.max(now,(x.updatedAt||0)+1)};
+  }));
+}
 
 /* 第二天自动清：已结束 / 已超时的，结束那一刻早于今天 0 点就打墓碑。
    每台设备各自按同一条规则清，结果一致；墓碑留 30 天，够另一台设备回来收到 */
@@ -7977,6 +8163,7 @@ function scCard(x, st, now){
   var el = document.createElement("div");
   el.className = "sc-card " + st;
   el.setAttribute("data-sc", x.id);
+  el.dataset.lane=scLane(x,now);
   el.setAttribute("role", "button");
   el.setAttribute("tabindex", "0");
   var c = x.color || COLORS[0];
@@ -7988,6 +8175,14 @@ function scCard(x, st, now){
   var main = document.createElement("div"); main.className = "sc-main";
   var top = document.createElement("div"); top.className = "sc-top";
   var tt = document.createElement("span"); tt.className = "sc-title"; tt.textContent = x.title || "倒计时";
+  const note=cleanNote(x.note);
+  if(note){
+    const name=document.createElement("span"),preview=document.createElement("span");
+    name.className="sc-name";name.textContent=tt.textContent;
+    preview.className="sc-note";preview.textContent=note;preview.title=note;
+    tt.classList.add("has-note");
+    tt.replaceChildren(name,preview);
+  }
   var sub = document.createElement("span"); sub.className = "sc-sub";
   /* 「目标 今天 17:55」：和日程卡片的「目标 2027-01-10 星期日」同一种说法——光写「今天 17:55」看不出这是当初定的到点时间（2026-09-26 用户提） */
   sub.textContent = st === "done" ? (x.doneAt < x.target ? "提前完成" : "已结束") + " · 目标 " + when
@@ -8010,7 +8205,7 @@ function scCard(x, st, now){
     body.appendChild(ack);
   }
   el.appendChild(body);
-  /* 点卡片 = 编辑（和日程卡片一样）；左滑 = 置顶 / 删除 */
+  /* 轻点编辑，左右滑动和鼠标右键共用 scActions。 */
   el.addEventListener("click", function(){ scOpenEdit(x.id); });
   el.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); scOpenEdit(x.id); } });
   return el;
@@ -8042,6 +8237,7 @@ function scPaintCard(el, now){
 }
 
 function scRender(){
+  if(dragShort) return;
   var now = Date.now(), box = document.getElementById("scList");
   scPaintBadge(now);
   document.body.classList.toggle("sc-mode", scView);
@@ -8059,7 +8255,9 @@ function scRender(){
   over.sort(function(a, b){ return b.target - a.target; });          /* 刚超时的在上 */
   run.sort(function(a, b){ return a.target - b.target || (a.createdAt || 0) - (b.createdAt || 0); });  /* 先到的在上 */
   done.sort(function(a, b){ return (b.doneAt || 0) - (a.doneAt || 0); });
-
+  // 未指定顺序的卡片保留原有的时间排序，接在手排卡片之后。
+  const rank=x=>x.manualLane===scLane(x,now)&&Number.isFinite(x.order)?x.order:Infinity;
+  for(const list of [pins,run,over,done])list.sort((a,b)=>rank(a)-rank(b));
   box.innerHTML = "";
   if(!live.length){
     var e = document.createElement("div");
@@ -8170,8 +8368,10 @@ function scPickedColor(){ var r = scSheet.querySelector('input[name="scColor"]:c
 function scSetColor(c){ var r = scSheet.querySelector('input[name="scColor"][value="' + c + '"]'); if(r) r.checked = true; }
 /* 新建时默认颜色：按条数在色板里轮换，一屏卡片自然就是彩色的 */
 function scNextColor(){ return COLORS[scLive().filter(function(x){ return !x.doneAt; }).length % COLORS.length]; }
+const scNote=document.getElementById("scNote"),scError=document.getElementById("scSaveError");
+let scEditingVersion;
 function scFormSnap(){
-  return JSON.stringify([scTitle.value.trim(), scPickedColor(), scKind(), scMin, scAt.value,
+  return JSON.stringify([scTitle.value.trim(), scNote.value, scPickedColor(), scKind(), scMin, scAt.value,
     document.getElementById("scH").value, document.getElementById("scM").value]);
 }
 
@@ -8236,6 +8436,7 @@ function scOpenAdd(){
   document.getElementById("scQuick").hidden = true;
   document.getElementById("scDelRow").hidden = true;
   scTitle.value = "";
+  scNote.value="";scError.hidden=true;
   scResetTimeFields();
   scSetColor(scNextColor());
   scPaintForm();
@@ -8254,6 +8455,7 @@ function scOpenEdit(id){
   document.getElementById("scStart").textContent = "保存";
   document.getElementById("scDelRow").hidden = false;
   scTitle.value = x.title || "";
+  scEditingVersion=x.updatedAt;scNote.value=cleanNote(x.note);scError.hidden=true;
   scResetTimeFields();
   /* 时间栏预先摆成「到点 + 原来的钟点」，改钟点就是改到点时刻；想从现在重新算就切到「多久后」 */
   document.getElementById("scKindAt").checked = true;
@@ -8271,7 +8473,7 @@ function scOpenEdit(id){
   }
   if(st === "over") add("知道了", function(v){ scAck(v.id); });
   if(st !== "done"){ add("延后 10 分钟", function(v){ scSnooze(v, 10); }); add("延后 30 分钟", function(v){ scSnooze(v, 30); }); }
-  if(st === "run") add("提前完成", function(v){ v.doneAt = Date.now(); scTouch(v); scRender(); });
+  if(st === "run") add("提前完成", function(v){ scAck(v.id); });
   if(st !== "run") add("再来一次", scAgain);
   q.hidden = false;
   scPaintForm();
@@ -8288,11 +8490,12 @@ function scTouchTime(){ scTimeTouched = true; scPaintForm(); }
 
 /* ---- 删除确认 ---- */
 var scCfMask = document.getElementById("scCfMask");
-var scCfId = null;
+var scCfId = null, scCfVersion;
 function scCfOpen(id){
   var x = scFind(id);
   if(!x) return;
   scCfId = id;
+  scCfVersion=x.updatedAt;
   document.getElementById("scCfTitle").textContent = "删除「" + (x.title || "倒计时") + "」？";
   scCfMask.hidden = false;
   document.body.style.overflow = "hidden";
@@ -8327,20 +8530,27 @@ scMask.addEventListener("click", function(e){ if(e.target === scMask) scCloseAdd
 scSheet.addEventListener("submit", function(e){
   e.preventDefault();
   var now = Date.now(), x = scEditId && scFind(scEditId);
+  function warn(message){scError.textContent=message;scError.hidden=false;scError.scrollIntoView({block:"nearest"});}
+  if(scEditId&&(!x||x.deletedAt||x.updatedAt!==scEditingVersion)){
+    warn("倒计时已被修改或删除。请先复制备注，再重新打开。");return;
+  }
   var t = (x && !scTimeTouched) ? x.target : scFormTarget();
   if(!t){ scPaintForm(); return; }
   var title = scTitle.value.trim();
   if(!title){                            /* 没起名字就用时间当名字，列表里也分得清 */
     title = scKind() === "at" ? scWhen(t) + " 到点" : scDur(t - now) + "倒计时";
   }
-  if(x){
-    x.title = title; x.color = scPickedColor();
-    if(scTimeTouched && t !== x.target){ x.target = t; x.startAt = now; delete x.doneAt; }   /* 改了时间：从现在重新算进度 */
-    scTouch(x);
-  }else{
-    sc.items.push({ id: uid(), title: title, color: scPickedColor(), target: t, startAt: now, createdAt: now, updatedAt: now });
-    scSave(); queueSync();
+  const next=x?{...x,title,color:scPickedColor(),updatedAt:Math.max(now,(x.updatedAt||0)+1)}:
+    {id:uid(),title,color:scPickedColor(),target:t,startAt:now,createdAt:now,updatedAt:now};
+  if(x&&scTimeTouched&&t!==x.target){next.target=t;next.startAt=now;delete next.doneAt;}
+  const note=cleanNote(scNote.value);
+  if(note)next.note=note;else delete next.note;
+  const before=sc.items;
+  sc.items=x?before.map(item=>item===x?next:item):before.concat(next);
+  if(!scSave()){
+    sc.items=before;warn("未保存，请检查浏览器存储空间和权限后重试。");return;
   }
+  queueSync();
   scCloseAdd();
   scRender();
 });
@@ -8352,31 +8562,36 @@ document.getElementById("scCfOk").addEventListener("click", function(){
   scCfMask.hidden = true; scCfId = null;
   document.body.style.overflow = "";
   if(scSwipe) scSwipe.close(false);
-  if(!scMask.hidden) scCloseAdd();       /* 从编辑弹窗里点的删除：一起关掉 */
-  if(x){ x.deletedAt = Date.now(); scTouch(x); scRender(); }
+  if(!x || x.deletedAt || scCfVersion!==x.updatedAt){
+    notify("倒计时已变化","请重新检查后再删除。");return;
+  }
+  if(!scMask.hidden) scCloseAdd();
+  scChange(x,next=>{next.deletedAt=Date.now();});
 });
 });
 
-function scAck(id){ var x = scFind(id); if(!x) return; x.doneAt = Date.now(); scTouch(x); scRender(); }
+function scAck(id){ scChange(scFind(id),x=>{x.doneAt=Date.now();}); }
 /* 延后：还没到点的往后挪；已经超时的从现在起算 */
 function scSnooze(x, mins){
   var now = Date.now();
-  x.target = Math.max(x.target, now) + mins * 60000;
-  delete x.doneAt;
-  scTouch(x); scRender();
+  scChange(x,next=>{
+    next.target=Math.max(x.target,now)+mins*60000;
+    delete next.doneAt;
+  });
 }
 /* 再来一次：按原来的时长，从现在重新开始（"泡面 3 分钟"用完再来一碗） */
 function scAgain(x){
   var now = Date.now(), dur = Math.max(60000, x.target - x.startAt);
-  x.startAt = now; x.target = now + dur;
-  delete x.doneAt;
-  scTouch(x); scRender();
+  scChange(x,next=>{
+    next.startAt=now;next.target=now+dur;
+    delete next.doneAt;
+  });
 }
 
-/* ---- 左滑：置顶 / 删除（2026-09-26 用户反馈手机上没有）----
+/* ---- 左滑管理，右滑编辑与计时操作 ----
    用存档里的 iOS 手势组件 SwipeActions（references/组件_iOS手势，参数与坑见 feedback-ios-gesture-recipe），
    按钮样式、图标和日程卡片的左滑是同一套（用户选定的淡色调） */
-/* ================= 组件 JS ①：左滑操作（原样取自 references/组件_iOS手势/ios-gestures.html） ================= */
+/* ================= 组件 JS ①：双向滑动操作 ================= */
 function SwipeActions(o){
   var DEAD = 10;          /* 起手死区 */
   var EDGE = 28;          /* 屏幕左右边缘让给系统手势 */
@@ -8398,8 +8613,8 @@ function SwipeActions(o){
     el.style.transform = x ? "translate3d(" + x.toFixed(1) + "px,0,0)" : "";
   }
   /* 按钮层只在滑动时临时插进 DOM（插在条目前面，靠 DOM 顺序被条目盖住），收回就拆掉 */
-  function mount(el){
-    var host = el.parentElement, list = o.actions(el);
+  function mount(el,side){
+    var host = el.parentElement, list = o.actions(el,side);
     if(!host || !list || !list.length) return null;
     if(getComputedStyle(host).position === "static") host.style.position = "relative";
     var acts = document.createElement("div");
@@ -8409,12 +8624,13 @@ function SwipeActions(o){
       b.type = "button"; b.className = "lsw-btn " + (a.cls || "");
       b.innerHTML = (a.icon || "") + '<span class="lsw-txt"></span>';
       b.querySelector(".lsw-txt").textContent = a.label;
-      b.addEventListener("click", function(){ a.onClick(el); });
+      b.addEventListener("click", function(){ eatUntil=0; a.onClick(el); });
       acts.appendChild(b);
     });
     acts.style.top = el.offsetTop + "px";
     acts.style.height = el.offsetHeight + "px";
-    acts.style.right = (host.clientWidth - el.offsetLeft - el.offsetWidth) + "px";
+    if(side===-1) acts.style.left=el.offsetLeft+"px";
+    else acts.style.right = (host.clientWidth - el.offsetLeft - el.offsetWidth) + "px";
     host.insertBefore(acts, el);
     return {acts:acts, w:acts.offsetWidth + 8};     /* 条目停在：按钮总宽 + 8px 缝 */
   }
@@ -8431,7 +8647,8 @@ function SwipeActions(o){
   }
 
   document.addEventListener("touchstart", function(e){
-    g = null;
+    if(g) end(true);
+    eatUntil=0;
     if(e.touches.length !== 1 || (o.blocked && o.blocked())) return;
     var t = e.target;
     if(open && t.closest(".lsw-acts")) return;               /* 点露出来的按钮，交给它的 click */
@@ -8444,7 +8661,7 @@ function SwipeActions(o){
     var x = e.touches[0].clientX, vw = document.documentElement.clientWidth;
     var fromOpen = !!(open && open.el === el);
     if(!fromOpen && (x < EDGE || x > vw - EDGE)) return;
-    g = {el:el, x0:x, y0:e.touches[0].clientY, fromOpen:fromOpen, locked:false, pos:0, w:0, acts:null};
+    g = {side:fromOpen?open.side:1,el:el, x0:x, y0:e.touches[0].clientY, fromOpen:fromOpen, locked:false, pos:0, w:0, acts:null};
   }, {passive:true});
 
   document.addEventListener("touchmove", function(e){
@@ -8453,19 +8670,19 @@ function SwipeActions(o){
     if(!g.locked){
       if(Math.abs(dx) < DEAD && Math.abs(dy) < DEAD) return;
       if(Math.abs(dx) <= Math.abs(dy)){ if(g.fromOpen) close(true); g = null; return; }   /* 纵向不归我 */
-      if(!g.fromOpen && dx > 0){ g = null; return; }                                    /* 关着的往右滑没意义 */
+      if(!g.fromOpen) g.side=dx>0?-1:1;
       g.locked = true;
       if(o.onLock) o.onLock();
       if(g.fromOpen){ g.acts = open.acts; g.w = open.w; open = null; }
-      else{ var m = mount(g.el); if(!m){ g = null; return; } g.acts = m.acts; g.w = m.w; }
+      else{ var m = mount(g.el,g.side); if(!m){ g = null; return; } g.acts = m.acts; g.w = m.w; }
       g.acts.classList.remove("is-open");
     }
     e.preventDefault();
-    var pos = (g.fromOpen ? -g.w : 0) + dx;
+    var pos = (g.fromOpen ? -g.w : 0) + dx*g.side;
     if(pos > 0) pos = pos * OVER;
     else if(pos < -g.w) pos = -g.w + (pos + g.w) * OVER;
     g.pos = pos;
-    set(g.el, pos, false);
+    set(g.el, pos*g.side, false);
   }, {passive:false});
 
   function end(cancel){
@@ -8474,8 +8691,8 @@ function SwipeActions(o){
     if(!x.locked){ if(x.fromOpen && !cancel){ close(true); eat(); } return; }   /* 轻点开着的那条 = 收回 */
     eat();
     var stay = !cancel && (x.fromOpen ? x.pos < -x.w * (1 - OPEN_AT) : x.pos < -x.w * OPEN_AT);
-    open = {el:x.el, acts:x.acts, w:x.w};
-    if(stay){ set(x.el, -x.w, true); x.acts.classList.add("is-open"); }
+    open = {side:x.side,el:x.el, acts:x.acts, w:x.w};
+    if(stay){ set(x.el, -x.w*x.side, true); x.acts.classList.add("is-open"); }
     else close(true);
   }
   document.addEventListener("touchend", function(){ end(false); }, {passive:true});
@@ -8493,21 +8710,45 @@ function SwipeActions(o){
 /* ================= 组件 JS ①  到这里结束 ================= */
 
 var scSwipe = null;
+function scActions(x,side=0){
+  const list=[],st=scState(x,Date.now()),version=x.updatedAt;
+  const icon=path=>'<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+  const add=(key,label,svg,cls,act)=>list.push({key,label,icon:svg,cls,onClick(){
+    if(scSwipe)scSwipe.close(false);
+    const v=scFind(x.id);
+    if(!v||v.deletedAt||v.updatedAt!==version||scState(v,Date.now())!==st){
+      scRender();notify("倒计时已变化","请重新选择操作。");return;
+    }
+    act(v);
+  }});
+  if(side>=0){
+    if(st==="run")add("pin",x.pinned?"取消置顶":"置顶",LSW_ICO_PIN,"lsw-pin",v=>
+      scChange(v,next=>{if(next.pinned)delete next.pinned;else next.pinned=true;}));
+    add("note","备注",icon("M4 4h16v12l-4 4H4zM15 20v-5h5M8 8h8M8 12h5"),"lsw-arc",v=>{
+      scOpenEdit(v.id);
+      scNote.focus();scNote.setSelectionRange(scNote.value.length,scNote.value.length);
+      scNote.scrollIntoView({block:"nearest"});
+    });
+  }
+  if(side<=0){
+    add("edit","编辑",icon("M4 16 16 4l4 4L8 20H4zM13 7l4 4"),"lsw-arc",v=>scOpenEdit(v.id));
+    if(st==="done")add("repeat","再来一次",icon("M4 4v6h6M4 10a8 8 0 1 1 1 7"),"lsw-pin",scAgain);
+    else{
+      add("later","延后10分",icon("M12 3a9 9 0 1 0 .01 0M12 7v5l3 2"),"lsw-pin",v=>scSnooze(v,10));
+      add("ack",st==="over"?"知道了":"提前完成",icon("M4 12l5 5L20 6"),"lsw-arc",v=>scAck(v.id));
+    }
+  }
+  if(side>=0)add("del","删除",LSW_ICO_DEL,"lsw-del",v=>scCfOpen(v.id));
+  return list;
+}
 scSafe(function(){
   scSwipe = SwipeActions({
     root: document.getElementById("scList"), item: "[data-sc]",
-    blocked: function(){ return !scView || !scMask.hidden || !scCfMask.hidden || !askMask.hidden; },
-    actions: function(el){
-      var x = scFind(el.getAttribute("data-sc"));
-      if(!x) return null;
-      var list = [];
-      if(!x.doneAt) list.push({label: x.pinned ? "取消置顶" : "置顶", icon: LSW_ICO_PIN, cls: "lsw-pin", onClick: function(){
-        scSwipe.close(false);
-        if(x.pinned) delete x.pinned; else x.pinned = true;
-        scTouch(x); scRender();
-      }});
-      list.push({label: "删除", icon: LSW_ICO_DEL, cls: "lsw-del", onClick: function(){ scCfOpen(x.id); }});
-      return list;
+    blocked: function(){ return dragOn || !scView || !scMask.hidden || !scCfMask.hidden || !cmMask.hidden || !askMask.hidden; },
+    onLock: function(){dragCancelHold();pressEnd(true);},
+    actions: function(el,side){
+      const x=scFind(el.dataset.sc);
+      return x&&!x.deletedAt?scActions(x,side):null;
     }
   });
 });
@@ -8718,7 +8959,7 @@ function srNum(ev, t){
   if(info.bigText) return {num:null, unit:info.bigText};
   return {num:String(info.abs), unit:info.unit};
 }
-function srEventRow(ev, archived, t, words, showRemaining, onPick, showTime){
+function srEventRow(ev, archived, t, words, showRemaining, onPick, showTime, distinguish){
   var g = (ev.group || "").trim();
   var subs = [];
   if(archived) subs.push("归档于 " + ymd(new Date(ev.archivedAt)));
@@ -8727,6 +8968,7 @@ function srEventRow(ev, archived, t, words, showRemaining, onPick, showTime){
   var answer = showRemaining ? aiCountdownAnswer(ev, archived ? arDay(ev) : t) : null;
   if(answer) subs.push(ymd(answer.target), answer.text);
   else if(!archived){ var info = numInfo(ev, t); if(!info.bad) subs.push(ymd(info.target)); }
+  if(distinguish)subs.push(ev.note?"备注："+ev.note.slice(0,42):"无备注");
   if(showTime) subs.push(ev.time || "未指定时刻");
   /* 只在备注里对上了：把备注里命中的那一段带出来，不然看不出为什么搜到它 */
   var titleAndGroup = ((ev.title || "") + "\n" + g).toLowerCase();
@@ -9887,7 +10129,10 @@ aiTopics.addEventListener("keydown",e=>{
 });
 
 function aiTrack(context){
-  const cards=aiResultEvents(context.plan,today());
+  const cards=context.cards||aiResultEvents(context.plan,today());
+  context.matchPlan ||= context.plan;
+  // Freeze identity and displayed order. Conditions remain separate for a deliberate re-query.
+  context.plan=aiSnapshotPlan(context.plan,cards);
   const number=aiTurn.frame?.number || ++aiSequence;
   const frame=ScheduleDialogue.snapshot(number,aiTurn.source,context,cards);
   if(aiTurn.frame)aiFrames.pop();
@@ -9907,6 +10152,7 @@ function aiTrack(context){
   if(frame.plan.parents?.length)label.append(aiEl("span","ai-reference","来自第 "+frame.plan.parents.join("、")+" 组"));
   label.append(aiEl("span","ai-reference","第 "+number+" 组"));
   if(aiTurn.limited)aiTurn.status.textContent=aiTurn.limited;
+  aiOfferContinuation();
 }
 function aiRecallFrame(frame){
   if(aiPending)return;
@@ -9928,6 +10174,16 @@ function aiProgress(text){
 function aiStartTurn(source){
   const old = aiTurn;
   if(old) old.widgets.querySelectorAll("button:not(.ai-history-view), input, textarea, select").forEach(el=>{ el.disabled = true; });
+  if(old?.outcome==="draft" && old.drafts?.length){
+    // 老表单保持只读。复制当时的编辑内容，在新回复中重新检查重复项和分组。
+    const saved=old.drafts.map(d=>({...d}));
+    old.widgets.append(aiButton(saved.length===1?"继续编辑草稿":"继续编辑这批草稿","btn ai-history-view",()=>{
+      if(aiPending)return;
+      aiStartTurn("继续编辑未保存的草稿");
+      assistantState={};
+      aiShowDrafts(saved.map(d=>({...d})));
+    }));
+  }
   const turn = aiEl("article","ai-turn"), user = aiEl("div","ai-message-user");
   user.setAttribute("aria-label","你");
   user.append(aiEl("p","",source));
@@ -10007,7 +10263,7 @@ function assistantShowCards(parent, events, words, onPick, showTime, {heading = 
         const current = liveEvents().find(item=>item.id === ev.id);
         if(!current) { turn.status.textContent = "这张卡片已经删除，请重新查询。"; return; }
         try{ activate(current); }catch(error){ turn.status.textContent = error.message; }
-      } : null, !!(showTime && ev.time));
+      } : null, !!(showTime && (ev.time || onPick)),onPick&&events.some(other=>other!==ev&&other.title===ev.title&&other.date===ev.date&&other.group===ev.group&&other.time===ev.time));
     if(!onPick) row.classList.add("ai-history-view");
     return row;
   }), parent);
@@ -10022,7 +10278,17 @@ function assistantChoose(list, terms, onPick, label, confirmCandidate = false, c
   const title = label || terms.join("、") || "这条日程";
   const box = assistantBlock(list.length ? "找到 " + list.length + " 张相关卡片。你指的是哪一张？" :
     "没有找到明确对应「" + title + "」的日程。你可以补充卡片名称或分组。", list.length ? "choice" : "missing", list.length, context);
-  if(list.length) assistantShowCards(box, list, terms.map(term => term.toLowerCase()), onPick);
+  if(list.length)assistantShowCards(box,list,terms.map(term=>term.toLowerCase()),ev=>{
+    if(aiTurn.frame){
+      const frame=aiTurn.frame;
+      aiStartTurn("查看第 "+frame.number+" 组第 "+(frame.ids.indexOf(ev.id)+1)+" 张");
+    }
+    onPick(ev);
+    if(list.length>1)aiTurn.widgets.append(aiButton("返回候选","btn",()=>{
+      const live=liveEvents();
+      assistantChoose(list.filter(item=>live.includes(item)),terms,onPick,label,true,context);
+    }));
+  },true);
   else{
     assistantState = {missing:title};
     assistantCreateAction(box, title, () => {
@@ -10053,7 +10319,7 @@ function assistantAnswer(ev, source = "", showCard = true, latestSubject = "", s
   const context = previousQuery || aiMatchedContext([ev],ev.title,matchPlan);
   const box = assistantBlock(summary,showCard ? "card" : "detail",1,context);
   if(showCard) assistantShowCards(box, [ev], [], null, !!ev.time);
-  if(n < 0 && /生日/.test(ev.title)){
+  if(n < 0 && /生日/.test(ev.title)&&!/农历|阴历/.test(ev.title+" "+(ev.note||""))){
     assistantAction(box,"算下一次公历生日",() => {
       const day = parseYMD(ev.date);
       let year = today().getFullYear(), target;
@@ -10068,6 +10334,35 @@ function assistantAnswer(ev, source = "", showCard = true, latestSubject = "", s
 }
 const scheduleChangeLabels = {delete:"删除日程",archive:"归档",restore:"移回主页",pin:"置顶",unpin:"取消置顶",
   date:"修改日期",time:"修改时刻",title:"修改名称",group:"调整分组",note:"修改备注",color:"更换颜色"};
+function aiTargetGroup(value,create){
+  const name=allGroups().find(g=>ScheduleAI.norm(g)===ScheduleAI.norm(value))||value.trim();
+  if(!validGroupName(name))throw new ScheduleAI.InterpretationError("details","请输入 1 至 12 字的分组名，不能换行。");
+  if(!allGroups().includes(name)&&!create)throw new ScheduleAI.InterpretationError("details","请指定已有分组，或明确说要新建哪个分组。");
+  return name;
+}
+function aiMovePreview(items,name){
+  const versions=items.map(ev=>ev.updatedAt),turn=aiTurn;
+  const box=assistantBlock("将 "+items.length+" 张卡片移到「"+name+"」，请先确认","edit",items.length);
+  items.forEach(ev=>box.append(aiEl("p","ai-meta",ev.title+" · "+ev.date+" "+(ev.time||"")+" · "+(ev.group||"未分组")+" → "+name)));
+  assistantAction(box,"确认移动",()=>{
+    const current=liveEvents();
+    if(gsBroken||turn!==aiTurn||items.some((ev,i)=>!current.includes(ev)||isArchived(ev)||ev.updatedAt!==versions[i])){
+      turn.status.textContent="分组不可用或卡片已变化，请重新查询。";return;
+    }
+    if(!commitSchedules(()=>{
+      const now=Date.now();
+      gsEnsure(name,now);
+      items.filter(ev=>ev.group!==name).forEach(ev=>updateSchedule(ev,{group:name},now));
+      if(!isExpanded(name))state.expanded.push(name);
+      pruneExpanded();
+    },message=>{turn.status.textContent=aiStatus.textContent=message;}))return;
+    render();assistantState={};
+    const result=assistantBlock("已将 "+items.length+" 张卡片移至「"+name+"」"+aiStorageNote());
+    assistantShowCards(result,items,[],null,true);
+  });
+  assistantAction(box,"取消移动",()=>{assistantState={};assistantBlock("已取消移动，日程未变。");});
+  aiFollowScroll(true);
+}
 function assistantChange(op, source, base){
   const change = ScheduleAI.change(op,source);
   if(!change) throw new ScheduleAI.InterpretationError("details","请说清要操作的日程名称，以及这次要做的一项改动。");
@@ -10076,8 +10371,13 @@ function assistantChange(op, source, base){
     if(action === "restore" || archived) return isArchived(ev);
     return action === "delete" || !isArchived(ev);
   });
-  const contextCard = reference ? eligible.find(ev=>ev.id === assistantState.id) : null;
-  const candidates = reference ? (contextCard ? [contextCard] : []) :
+  const position=change.position;
+  const shown=aiTurn.resultContext?.plan.ids;
+  const selectedId=position&&shown?[...shown].at(position>0?position-1:position):assistantState.id;
+  if(position&&(!shown||Math.abs(position)>shown.size))throw new ScheduleAI.InterpretationError("details","当前结果没有这一张，请先确认列表。");
+  const contextCard=reference?eligible.find(ev=>ev.id===selectedId):null;
+  const exact=op.targetText&&eligible.filter(ev=>ScheduleAI.norm(ev.title)===ScheduleAI.norm(op.targetText));
+  const candidates = reference ? (contextCard ? [contextCard] : []) : exact?.length ? exact :
     ScheduleAI.namedMatches(eligible,source,names,(ev,terms)=>assistantMatch({title:ev.title},terms));
   if(candidates.length === 1){
     assistantPreviewChange(candidates[0],change,source,base);
@@ -10104,10 +10404,7 @@ function assistantPreviewChange(ev,{action,value},source,base){
     if(!fields.title || fields.title.length > 240) throw new ScheduleAI.InterpretationError("details","请提供 240 字以内的新名称。");
   }
   if(action === "group"){
-    fields.group = allGroups().find(g=>ScheduleAI.norm(g) === ScheduleAI.norm(value)) || value;
-    if(value && !allGroups().includes(fields.group) && (value.length > 12 || !/新建|创建/.test(source))){
-      throw new ScheduleAI.InterpretationError("details","请指定一个已有分组，或明确说要新建哪个分组。");
-    }
+    fields.group=value?aiTargetGroup(value,/新建|创建/.test(source)):"";
   }
   if(action === "note") fields.note = cleanNote(value);
   if(action === "color"){
@@ -10139,25 +10436,26 @@ function assistantPreviewChange(ev,{action,value},source,base){
       turn.status.textContent = "卡片已经变化，请重新查询。";
       return;
     }
-    if(action === "delete") deleteSchedule(ev.id);
-    else if(action === "archive") arArchive(ev.id);
-    else if(action === "restore") arRestore(ev.id);
-    else if(pinChange) lswTogglePin(ev.id);
-    else{
-      if(changedField === "group" && fields.group && !isArchived(ev)){
-        if(gsBroken || !gsSafe(()=>{gsEnsure(fields.group,Date.now());return true;},false)){
-          turn.status.textContent = "分组暂不可用，请刷新后重试。";
-          return;
+    const failed=message=>{turn.status.textContent=message;aiStatus.textContent=message;};
+    const command={delete:deleteSchedule,archive:arArchive,restore:arRestore,pin:lswTogglePin,unpin:lswTogglePin}[action];
+    if(command){
+      if(command(ev.id,failed)===false)return;
+    }else{
+      const registering=changedField==="group"&&fields.group&&!isArchived(ev);
+      if(registering&&gsBroken){ failed("分组暂不可用，请刷新后重试。");return; }
+      if(!commitSchedules(()=>{
+        if(registering){
+          gsEnsure(fields.group,Date.now());
+          if(!isExpanded(fields.group))state.expanded.push(fields.group);
         }
-        if(!isExpanded(fields.group)) state.expanded.push(fields.group);
-      }
-      updateSchedule(ev,fields,Date.now());
-      pruneExpanded();
-      save(); queueSync(); render();
+        updateSchedule(ev,fields,Date.now());
+        pruneExpanded();
+      },failed))return;
+      render();
     }
     if(action === "delete") assistantState = {};
     else assistantState = {id:ev.id,anchor:ev.date};
-    const result = assistantBlock("已" + label + "「" + ev.title + "」","action",1);
+    const result = assistantBlock("已" + label + "「" + ev.title + "」" + aiStorageNote(),"action",1);
     if(action !== "delete") assistantShowCards(result,[ev],[],null,true);
   };
   const button = aiButton(action === "delete" ? label : "确认" + label, action === "delete" ? "btn btn-danger" : "btn primary",()=>{
@@ -10201,7 +10499,18 @@ async function assistantRun(data, source, base, controller) {
   }
   if(kind === "follow"){
     const title = fromText(op.title) || previous.draft?.title || previous.missing;
-    const slot = op.slot === "last" ? previous.weekends?.at(-1) : null;
+    const slot=op.slot==="last"&&/周末|最后/.test(source)?previous.weekends?.at(-1):null;
+    if(duration&&title&&previous.weekends?.length&&!slot){
+      const box=assistantBlock("提前"+duration+"安排「"+title+"」，从哪天往前算？","choice");
+      const anchors=[[previous.anchorTitle,previous.anchor],["最后一个完整周末的周六",previous.weekends.at(-1)]];
+      for(const [name,day] of anchors){
+        const date=ScheduleAI.date(duration+"前",day);
+        if(date)assistantAction(box,name+" · "+day+" → "+date,()=>{
+          showDraft({...assistantDraft(title,date,source),basis:name+" · "+day},day);
+        });
+      }
+      return true;
+    }
     const anchor = slot || previous.anchor;
     if(duration && !anchor) throw new ScheduleAI.InterpretationError("details","请先选一张有日期的卡片。");
     const date = duration && anchor ? ScheduleAI.date(duration + "前",anchor) :
@@ -10228,29 +10537,14 @@ async function assistantRun(data, source, base, controller) {
       checklist.append(row);
     });
     assistantState = {selected};
-    if(items.length) box.append(aiEl("p","ai-meta","勾选后可以说“把这些放进订阅组”。"));
+    if(items.length)aiMoveControls(box,selected,items);
     return true;
   }
   if(kind === "group"){
-    const name = fromText(op.group);
-    const items = active.filter(ev=>previous.selected?.has(ev.id));
-    if(!name || !items.length) throw new ScheduleAI.InterpretationError("details","请先在会员列表中勾选卡片，并说出目标分组。");
-    const versions = items.map(ev=>ev.updatedAt);
-    const box = assistantBlock("可以把 "+items.length+" 张卡片移到「"+name+"」，请先确认","edit",items.length);
-    items.forEach(ev=>box.append(aiEl("p","ai-meta",ev.title+" · "+(ev.group || "未分组")+" → "+name)));
-    assistantAction(box,"确认移动",()=>{
-      if(gsBroken){ aiStatus.textContent="分组暂不可用，请刷新后重试。"; return; }
-      const current = liveEvents();
-      if(items.some((ev,i)=>!current.includes(ev)||isArchived(ev)||ev.updatedAt!==versions[i])) {aiStatus.textContent="卡片已变化，请重新查询。";return;}
-      const now=Date.now();
-      if(!gsSafe(()=>{gsEnsure(name,now);return true;},false)){aiStatus.textContent="分组暂不可用，请刷新后重试。";return;}
-      items.filter(ev=>ev.group!==name).forEach(ev=>{
-        if(!isPinned(ev)) ev.order=joinOrder(ev,name);
-        ev.group=name; ev.updatedAt=now; delete ev.demo;
-      });
-      if(!isExpanded(name)) state.expanded.push(name);
-      save(); queueSync(); render(); assistantState={}; assistantBlock("已移至「"+name+"」");
-    });
+    const name=aiTargetGroup(fromText(op.group),/新建|创建/.test(source));
+    const items=active.filter(ev=>previous.selected?.has(ev.id));
+    if(!items.length||items.length!==previous.selected.size)throw new ScheduleAI.InterpretationError("details","请重新勾选要移组的主页卡片。");
+    aiMovePreview(items,name);
     return true;
   }
   if(kind === "weekends" && terms.length){
@@ -10266,7 +10560,7 @@ async function assistantRun(data, source, base, controller) {
       }
       const box=assistantBlock("「"+ev.title+"」前还有 "+dates.length+" 个完整周末","weekends",dates.length);
       dates.forEach(pair=>box.append(aiEl("p","ai-meta",pair.join(" 至 "))));
-      assistantState={id:ev.id,weekends:dates.map(pair=>pair[0])};
+      assistantState={id:ev.id,anchor:ev.date,anchorTitle:ev.title,weekends:dates.map(pair=>pair[0])};
       assistantShowCards(box, [ev], []);
     },ScheduleAI.birthdayOwner(source) ? assistantBirthdayLabel(source) : "",suggested); return true;
   }
@@ -10306,9 +10600,13 @@ async function aiRelatedCards(events,source,terms,names,controller,plan={}){
   const fresh=ev=>versions.has(ev)&&versions.get(ev)[0]===ev.title&&versions.get(ev)[1]===ev.updatedAt;
   if(local.length===1&&Array.isArray(names)&&names.some(name=>typeof name==="string"&&ScheduleAI.norm(name)===ScheduleAI.norm(local[0].title)))return local;
   // A one-time permission covers one batch only. Persistent consent is checked for every batch.
-  const found=new Set(),seen=new Set();
-  let remaining=events, authorized=true;
-  for(let page=1;page<=4 && remaining.length;page++){
+  const prior=aiTurn.continuation;
+  const found=new Set(prior?.found||[]),seen=new Set(prior?.seen||[]);
+  const checked=new Set(prior?.checked||[]);
+  const key=ev=>ScheduleAI.norm(ev.title.trim().slice(0,ScheduleAI.candidateTitleLimit));
+  const total=new Set(events.map(key)).size;
+  let remaining=events.filter(ev=>!seen.has(ev)),authorized=true;
+  for(let page=(prior?.pages||0)+1;page<=4&&remaining.length;page++){
     const batch=ScheduleAI.selectNameCandidates(remaining,source,terms,names);
     if(!batch.length)break;
     const version=new Map(batch.flatMap(e=>e.events.map(ev=>[ev,[ev.title,ev.updatedAt]])));
@@ -10333,12 +10631,21 @@ async function aiRelatedCards(events,source,terms,names,controller,plan={}){
       authorized=false;
       break;
     }
+    valid.forEach(e=>checked.add(ScheduleAI.norm(e.title)));
     for(const ev of version.keys())seen.add(ev);
     remaining=remaining.filter(ev=>!seen.has(ev));
     if(remaining.length&&page===4)aiTurn.limited="本次最多比对 4 批标题。可缩小日期或分组后再查。";
   }
   const verified=new Set([...found,...local]);
   const hits=aiCurrentReadMatches(events.filter(ev=>verified.has(ev)&&fresh(ev)),controller);
+  const pages=aiTurn.batchNumber||0;
+  if(total){
+    aiTurn.limited=[aiTurn.limited,"候选比对 "+checked.size+" / "+total+"，命中 "+found.size+" 张，尚有 "+(total-checked.size)+" 个标题未比对。"].filter(Boolean).join(" ");
+    const done=authorized?pages:pages-1;
+    if(remaining.length&&done<4&&plan.tool&&checked.size<total){
+      aiTurn.more={plan,found,seen,checked,pages:done,versions};
+    }
+  }
   if(hits.length)return hits;
 
   if(!authorized && !aiTurn.limited)aiTurn.limited="只检查了本机匹配和允许比对的标题。";
@@ -10350,9 +10657,28 @@ async function aiRelatedCards(events,source,terms,names,controller,plan={}){
       return aiCurrentReadMatches(ScheduleAI.readNameCandidates(events.filter(fresh),source,terms,retry.aliases),controller);
   }catch(error){
     aiCurrentReadMatches([],controller);
-    aiTurn.limited="未能完成别名复查。可以稍后重试。";
+    aiTurn.limited=(aiTurn.limited||"")+" 未能完成别名复查。可以稍后重试。";
   }
   return [];
+}
+function aiOfferContinuation(){
+  const turn=aiTurn,more=turn.more;
+  if(!more)return;
+  turn.status.append(aiButton("继续比对","ai-entry",async()=>{
+    if(turn!==aiTurn||aiPending)return;
+    const live=new Set(liveEvents());
+    for(const [ev,[title,version]] of more.versions){
+      if(!live.has(ev)||ev.title!==title||ev.updatedAt!==version){
+        turn.status.textContent="卡片已经变化，请重新查询。";return;
+      }
+    }
+    const controller=aiBegin("");
+    if(!controller)return;
+    turn.continuation=more;turn.more=null;turn.limited="";turn.extraAllowed=false;
+    try{await aiRunRead(more.plan,false,turn.source,ymd(today()),controller);}
+    catch(error){if(aiTurn===turn)turn.status.textContent=error.message;}
+    finally{aiFinish(controller);}
+  }));
 }
 function aiCurrentReadMatches(cards,controller){
   if(controller && (controller !== aiPending || controller.signal.aborted)) throw new Error("已停止生成");
@@ -10610,6 +10936,7 @@ aiFile.addEventListener("change", async function(){
   if(!file || !srAssistant) return;
   var controller = aiBegin("正在识别截图…");
   if(!controller) return;
+  const original=aiText.value;
   try{
     var image = await aiReadImage(file);
     if(aiPending !== controller) return;
@@ -10618,9 +10945,23 @@ aiFile.addEventListener("change", async function(){
     var content = typeof data.text === "string" ? data.text.trim() : "";
     if(!content) throw new Error("没有读到截图里的文字，可以裁剪图片后重试。");
     if(content.length > 6000) throw new Error("截图文字较长，请裁剪后重试。");
-    aiText.value = content;
-    aiFitInput();
-    aiStatus.textContent = "截图文字已填入，请核对后发送。";
+    const fill=append=>{
+      const before=aiText.value;
+      const next=append&&before?before+"\n"+content:content;
+      if(next.length>6000){aiStatus.prepend("合并后超过 6000 字。");return;}
+      aiText.value=next;
+      aiFitInput();
+      aiStatus.textContent="截图文字已填入，请核对后发送。";
+      if(before)aiStatus.append(aiButton("恢复原文","ai-entry",()=>{
+        if(aiText.value!==next)return;
+        aiText.value=before;aiFitInput();aiStatus.textContent="已恢复原文。";
+      }));
+    };
+    if(original||aiText.value){
+      aiStatus.textContent="识别到 "+content.length+" 字，保留原文吗？";
+      aiStatus.append(aiButton("追加","ai-entry",()=>fill(true)),aiButton("替换","ai-entry",()=>fill(false)),
+        aiButton("取消","ai-entry",()=>{aiStatus.textContent="已取消，输入未变。";}));
+    }else fill(false);
   }catch(error){ aiError(controller, error); }
   finally{ aiFinish(controller); }
 });
@@ -10650,6 +10991,136 @@ function aiFilterAction(box,plan){
   box.append(button);
   return button;
 }
+async function aiRefreshResults(criteria,turn=aiTurn){
+  if(aiPending||turn!==aiTurn)return;
+  const plan={...criteria,tool:"refine"};
+  if(plan.fixedSet)plan.ids=new Set(plan.fixedSet);
+  else delete plan.ids;
+  plan.summary=ScheduleAI.querySummary(plan)+(plan.sort==="desc"?" · 日期从晚到早":plan.sort==="asc"?" · 日期从早到晚":"");
+  turn.more=turn.continuation=null;
+  turn.limited="";
+  try{
+    await aiRunRead(plan,false,turn.source,ymd(today()),null);
+    if(turn!==aiTurn)return;
+    if(aiHistory.at(-1)?.text!==turn.source)aiHistory.push({text:turn.source,outcome:turn.outcome});
+    const el=turn.reply;
+    srList.scrollTop+=el.getBoundingClientRect().top-srList.getBoundingClientRect().top-10;
+  }catch(error){turn.status.textContent=error.message;}
+}
+function aiSelect(parent,title,options,value,change){
+  const label=aiEl("label","",title),pick=aiEl("select");
+  pick.setAttribute("aria-label",title);
+  options.forEach(([id,name])=>pick.add(new Option(name,id)));
+  pick.value=value||"";
+  pick.onchange=()=>change(pick.value);
+  label.append(pick);parent.append(label);
+}
+function aiExplore(parent,context){
+  const turn=aiTurn,criteria=context.matchPlan,items=context.cards;
+  const tools=aiEl("div","ai-tools"),editor=aiEl("div","ai-adjust ai-conditions"),selection=aiEl("div","ai-move");
+  const update=patch=>{
+    if(Object.keys(patch).every(k=>k==="presentation"||k==="sort")){
+      // Changing the view keeps semantic matches and any fixed result boundaries.
+      const plan={...criteria,...patch,answer:""};
+      plan.summary=ScheduleAI.querySummary(plan)+(plan.sort==="desc"?" · 日期从晚到早":plan.sort==="asc"?" · 日期从早到晚":"");
+      const actual=aiSnapshotPlan(plan,context.all);
+      actual.sort=plan.sort;actual.dates=plan.dates;
+      aiQueryCards(actual,false,plan);
+      turn.reply.scrollIntoView({block:"nearest"});
+      return;
+    }
+    return aiRefreshResults({...criteria,...patch,answer:""},turn);
+  };
+  const toggle=aiButton("调整条件","btn",()=>{
+    if(!selection.hidden)assistantState={};
+    selection.hidden=true;
+    turn.editing=!turn.editing;
+    paint();
+  });
+  const paint=()=>{
+    editor.hidden=!turn.editing;
+    toggle.setAttribute("aria-expanded",String(!!turn.editing));
+    toggle.textContent=turn.editing?"收起条件":"调整条件";
+  };
+  paint();
+  tools.append(toggle);
+  const kind=criteria.presentation||"list";
+  const alternate=kind==="agenda"?"list":"agenda";
+  tools.append(aiButton(kind==="busy"?"整个区间":kind==="agenda"?"清单查看":"按天查看","btn",()=>update({presentation:alternate})));
+  selection.hidden=true;
+  const active=items.filter(ev=>!isArchived(ev));
+  if(active.length)tools.append(aiButton("选择卡片","btn",()=>{
+    turn.editing=false;paint();selection.hidden=!selection.hidden;
+    if(!selection.hidden){
+      const selected=new Set();
+      assistantState={selected};
+      const list=aiEl("div","ai-checklist");
+      selection.replaceChildren(list);
+      for(const ev of active){
+        const row=aiEl("label","ai-meta"),check=aiEl("input");
+        check.type="checkbox";
+        check.onchange=()=>check.checked?selected.add(ev.id):selected.delete(ev.id);
+        row.append(check,document.createTextNode([ev.title,ev.date,ev.time,ev.group].filter(Boolean).join(" · ")));list.append(row);
+      }
+      if(active.length!==items.length)selection.prepend(aiEl("p","ai-meta","只可移动主页卡片，归档卡片请先移回主页。"));
+      aiMoveControls(selection,selected,active);
+    }else assistantState={};
+  }));
+  const period=aiEl("div","ai-tools"),days=aiEl("input");
+  days.type="number";days.inputMode="numeric";days.min="0";days.max="3650";days.placeholder="自定义天数";
+  days.setAttribute("aria-label","自定义天数");
+  const metric=["due","up"].includes(criteria.state);
+  const setDays=n=>{
+    if(n===null)return update({dates:null,duration:null,windowText:""});
+    if(!Number.isInteger(n)||n<0||n>3650){turn.status.textContent="请输入 0 至 3650 的整数。";return;}
+    const from=today(),to=new Date(from),past=["up","overdue"].includes(criteria.state);
+    to.setDate(to.getDate()+(past?-n:n));
+    const dates=metric?null:[ymd(from),ymd(to)].sort();
+    update({dates,duration:metric?n:null,windowText:metric?n+"天内":(past?"过去":"未来")+n+"天"});
+  };
+  editor.append(aiEl("span","ai-meta",metric?(criteria.state==="up"?"按卡片累计天数":"按卡片剩余天数"):"按日历日期（含今天）"),period);
+  for(const n of [7,15,30,null]){
+    const button=aiButton(n===null?"不限":n+" 天","btn",()=>setDays(n));
+    button.setAttribute("aria-pressed",String(n===null?!criteria.dates&&criteria.duration==null:
+      criteria.duration===n||criteria.windowText==="未来"+n+"天"||criteria.windowText==="过去"+n+"天"));
+    period.append(button);
+  }
+  const custom=aiEl("div","ai-tools");
+  days.style.flex="1 1 7em";
+  custom.append(days,aiButton("应用天数","btn",()=>setDays(days.valueAsNumber)));editor.append(custom);
+  aiSelect(editor,"显示方式",[["list","清单"],["agenda","按天"],["busy","最忙日"],["count","计数"]],kind,presentation=>update({presentation}));
+  aiSelect(editor,"排序",[["original","默认顺序"],["asc","日期从早到晚"],["desc","日期从晚到早"]],criteria.sort||"original",sort=>update({sort}));
+  aiSelect(editor,"范围",[["active","主页"],["archived","仅归档"],["all","包含归档"]],criteria.scope||"active",scope=>update({scope}));
+  aiSelect(editor,"分组",[["","全部分组"],...aiQueryGroups().map(g=>[g,g])],criteria.group,group=>update({group}));
+  aiSelect(editor,"置顶",[["","不限"],["pinned","只看置顶"],["unpinned","未置顶"]],criteria.pinned?"pinned":criteria.unpinned?"unpinned":"",
+    pin=>update({pinned:pin==="pinned",unpinned:pin==="unpinned"}));
+  const label=aiEl("label","","排除标题含以下词的日程"),exclude=aiEl("input");
+  exclude.placeholder="多个词用顿号分开";exclude.value=(criteria.excludeTerms||[]).join("、");
+  label.append(exclude);
+  editor.append(label,aiButton("更新排除词","btn",()=>update({excludeTerms:exclude.value.split(/[、,，]/).map(ScheduleAI.norm).filter(Boolean)})));
+  parent.prepend(tools,editor,selection);
+}
+function aiMoveControls(box,selected,items){
+  const controls=aiEl("div","ai-move"),panel=aiEl("div","ai-adjust");
+  const move=aiButton("移动所选（0）","btn",()=>{panel.hidden=!panel.hidden;aiFollowScroll(true);});
+  const refresh=()=>{move.disabled=!selected.size;move.textContent="移动所选（"+selected.size+"）";};
+  box.addEventListener("change",refresh);refresh();
+  panel.hidden=true;
+  const root=draftGroupTemplate.cloneNode(true);root.className="ai-draft-control ai-draft-group";
+  const picker=scheduleGroupPicker(root);
+  const versions=new Map(items.map(ev=>[ev,ev.updatedAt]));
+  panel.append(root,aiButton("预览移动","btn",()=>{
+    try{
+      const name=aiTargetGroup(picker.value,picker.mode==="new");
+      const chosen=items.filter(ev=>selected.has(ev.id)),live=new Set(liveEvents());
+      if(!chosen.length||chosen.some(ev=>!live.has(ev)||isArchived(ev)||versions.get(ev)!==ev.updatedAt)){
+        aiStatus.textContent="选择为空或卡片已变化，请重新选择。";return;
+      }
+      aiMovePreview(chosen,name);
+    }catch(error){aiStatus.textContent=error.message;}
+  }));
+  controls.append(move,panel);box.append(controls);
+}
 function aiResultActions(parent,context,outcome,count){
   if(outcome === "filter") return;
   const actions = aiEl("div","ai-tools");
@@ -10657,6 +11128,7 @@ function aiResultActions(parent,context,outcome,count){
   actions.setAttribute("aria-label","日程结果操作");
   const frame=aiTurn.frame;
   if(count || outcome === "subscriptions") aiFilterAction(actions,context.plan);
+  if(["cards","agenda","busy"].includes(outcome))aiExplore(parent,context);
 
   const criteria = context.matchPlan || context.plan;
   if(liveEvents().some(isArchived)){
@@ -10674,8 +11146,7 @@ function aiResultActions(parent,context,outcome,count){
         if(plan.fixedSet)plan.ids=new Set(plan.fixedSet);
         else delete plan.ids;
         if(frame)plan.parents=[frame.number];
-        const local = {intent:"query",plan};
-        void aiRunOnDevice(turn,label,ymd(today()),local).catch(error=>aiRetry(turn,error.message));
+        aiRefreshResults(plan,turn);
       }));
     }
   }
@@ -10685,6 +11156,18 @@ function aiMatchedContext(cards,summary,matchPlan){
   const plan = {ids:new Set(cards.map(ev=>ev.id)),terms:[],excludeTerms:matchPlan?.excludeTerms,
     scope:matchPlan?.scope,summary,input:aiTurn.source,presentation:"list"};
   return {intent:"query",plan,matchPlan:matchPlan || ScheduleAI.withScope({terms:[summary],presentation:"list"}, "all")};
+}
+function aiSnapshotPlan(plan,cards){
+  return {ids:new Set(cards.map(ev=>ev.id)),terms:[],scope:"all",summary:plan.summary,input:plan.input,
+    presentation:plan.presentation||"list",duration:null};
+}
+function aiVisible(cards,plan){
+  if(!["agenda","busy"].includes(plan.presentation))return cards;
+  const counts=new Map();
+  for(const ev of cards)counts.set(ev.date,(counts.get(ev.date)||0)+1);
+  const peak=Math.max(0,...counts.values()),sign=plan.sort==="desc"?-1:1;
+  return cards.filter(ev=>plan.presentation!=="busy"||counts.get(ev.date)===peak)
+    .sort((a,b)=>sign*a.date.localeCompare(b.date)||(a.time||"").localeCompare(b.time||""));
 }
 function aiResultEvents(plan,base){
   const cards = liveEvents().filter(ev=>aiMatches(ev,base,plan));
@@ -10699,16 +11182,39 @@ function aiResultEvents(plan,base){
   return cards.sort((a,b)=>String(a.date).localeCompare(String(b.date)) || fvTie(a,b));
 }
 function aiShowResultFilter(context){
-  const {plan} = context, count = aiResultEvents(plan,today()).length;
-  const box = assistantBlock("已在筛选页显示「" + plan.summary + "」，共 " + count + " 条日程","filter",count,context);
-  aiOpenResultFilter(aiFilterAction(box,plan),plan);
+  const cards=aiVisible(aiResultEvents(context.plan,today()),context.plan);
+  context.cards=cards;
+  const box=assistantBlock("已在筛选页显示「"+context.plan.summary+"」，共 "+cards.length+" 条日程","filter",cards.length,context);
+  aiOpenResultFilter(aiFilterAction(box,context.plan),context.plan);
 }
-function aiShowDrafts(drafts){
+function aiShowDrafts(drafts,report){
   aiTurn.widgets.replaceChildren();
-  aiPublish(drafts.length === 1 ? "我准备了一条日程，你可以先核对，再保存" :
-    "我整理了 " + drafts.length + " 条日程，你可以选择要保存的草稿","draft");
-  aiRenderDrafts(drafts);
+  const total=report?.total||drafts.length;
+  const missing=report?.missing||[];
+  const pages=Math.ceil(drafts.length/16);
+  const summary=total>1?"来源 "+total+" 条，整理出 "+drafts.length+" 条草稿"+(pages>1?"，分 "+pages+" 批核对":""):
+    "我准备了一条日程，你可以先核对，再保存";
+  aiPublish(missing.length&&!drafts.length?"没有可直接保存的草稿，请核对下方原文":summary,"draft");
+  if(missing.length){
+    const details=aiEl("details","ai-meta");
+    details.append(aiEl("summary","",missing.length+" 条未处理，查看原文和原因"));
+    for(const line of missing)details.append(aiEl("p","ai-source",line));
+    details.open=true;
+    aiTurn.widgets.append(details);
+  }
+  const remaining=drafts.slice(16);
+  aiTurn.remainingDrafts=remaining;
+  aiTurn.drafts=drafts.slice(0,16);
+  if(aiTurn.drafts.length)aiRenderDrafts(aiTurn.drafts);
+  if(remaining.length)aiNextDrafts(remaining);
   aiFollowScroll(true);
+}
+function aiNextDrafts(remaining){
+  aiTurn.widgets.append(aiButton("核对下一批（余 "+remaining.length+" 条）","btn",()=>{
+    aiStartTurn("继续核对下一批草稿");
+    assistantState={};
+    aiShowDrafts(remaining);
+  }));
 }
 function aiPresentDays(cards,plan,context){
   const kind = plan.presentation, days = new Map();
@@ -10718,7 +11224,7 @@ function aiPresentDays(cards,plan,context){
     days.get(key).push(ev);
   });
   const peak = Math.max(0,...Array.from(days.values(),list=>list.length));
-  const interval = plan.dates.join(" 至 ");
+  const interval=plan.dates?.join(" 至 ")||"当前范围";
   const busiest = [...days].filter(([,list])=>list.length === peak);
   const summary = !cards.length ? interval + " 没有符合条件的日程" : kind === "busy" ?
     busiest.map(([day])=>day).join("、") + "的安排最多，各有 " + peak + " 条日程" :
@@ -10726,13 +11232,12 @@ function aiPresentDays(cards,plan,context){
   const box = assistantBlock(summary,kind,cards.length,context);
   const rows = kind === "busy" ? busiest : days;
   for(const [date,events] of rows){
-    const ordered = events.slice().sort((a,b)=>(a.time || "").localeCompare(b.time || ""));
-    assistantShowCards(box,ordered,plan.terms.map(term=>term.toLowerCase()),null,true,{heading:date});
+    assistantShowCards(box,events,plan.terms.map(term=>term.toLowerCase()),null,true,{heading:date});
   }
 }
 function aiQueryCards(plan, filter, matchPlan){
-  const cards = aiResultEvents(plan,today());
-  const context = {intent:filter ? "filter" : "query",plan,matchPlan};
+  const all=aiResultEvents(plan,today()),cards=aiVisible(all,plan);
+  const context={intent:filter?"filter":"query",plan,matchPlan,cards,all};
   assistantState = cards.length === 1 ? {id:cards[0].id,anchor:cards[0].date} : {};
   if(!filter && (plan.presentation === "busy" || plan.presentation === "agenda")){
     aiPresentDays(cards,plan,context);
@@ -10740,12 +11245,12 @@ function aiQueryCards(plan, filter, matchPlan){
   }
   const counting = !filter && plan.presentation === "count";
   const merged=matchPlan?.tool==="union" && cards.length && !filter;
-  const box = assistantBlock(merged ? "合并去重后有 "+cards.length+" 条日程"+(plan.sort==="asc"?"，已按日期从早到晚排好":plan.sort==="desc"?"，已按日期从晚到早排好":"") :
+  const box = assistantBlock(merged ? (matchPlan.sourceCount?"原有 "+matchPlan.sourceCount+" 条，":"")+"合并去重后有 "+cards.length+" 条日程"+(plan.sort==="asc"?"，已按日期从早到晚排好":plan.sort==="desc"?"，已按日期从晚到早排好":"") :
     counting ? "符合条件的日程共有 " + cards.length + " 条（" + plan.summary + "）" :
     cards.length ? "找到 " + cards.length + " 条符合条件的日程（" + plan.summary + "）" :
     "没有找到符合条件的日程（" + plan.summary + "）",filter ? "filter" : "cards",cards.length,context);
   if(cards.length) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
-  if(filter) aiFilterAction(box,plan);
+  if(filter)aiFilterAction(box,context.plan);
 }
 function aiNamedEvents(plan,base){
   const latest = plan.answer === "latest";
@@ -10790,9 +11295,20 @@ async function aiResolve(data,source,base,local,controller){
     const groups = allGroups(), history = liveEvents();
     let drafts = ScheduleAI.drafts(data,source,base,groups,history);
     if(local?.draft) drafts = ScheduleAI.reconcileDraft(local.draft,drafts);
-    if(!drafts.length) throw new ScheduleAI.InterpretationError("draft");
-    assistantState = drafts.length === 1 ? {draft:drafts[0],anchor:drafts[0].date} : {};
-    aiShowDrafts(drafts);
+    const missing=[];
+    if(!local?.draft){
+      const lines=source.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+      const covered=drafts.map(d=>d.source);
+      if(lines.length>1){
+        for(const line of lines)if(!covered.some(s=>s.includes(line)||line.includes(s)))
+          missing.push("缺少可核对的名称或原文："+line);
+      }
+      const dropped=(data.events?.length||0)-drafts.length;
+      if(dropped>missing.length)missing.push(...Array(dropped-missing.length).fill("模型条目无法对应原文，请对照上方输入。"));
+    }
+    if(!drafts.length&&!missing.length)throw new ScheduleAI.InterpretationError("draft");
+    assistantState=drafts.length===1?{draft:drafts[0],anchor:drafts[0].date}:{};
+    aiShowDrafts(drafts,{total:drafts.length+missing.length,missing});
     return;
   }
   const legacy = route === "agenda" || route === "busy";
@@ -10812,7 +11328,7 @@ async function aiResolve(data,source,base,local,controller){
   if(legacy) plan.presentation = route;
   plan.input = source;
   let matchPlan = local?.matchPlan || plan;
-  const searchNames = plan.matchedTitles || data.searchNames;
+  const searchNames = plan.matchedTitles || plan.aliases || data.searchNames;
   if(!plan.answer && plan.terms.length && !aiResultEvents(plan,today()).length &&
      !/精确|逐字|包含|不含|完全相同/.test(source)){
     const eligible = aiResultEvents({...plan,terms:[]},today());
@@ -10849,6 +11365,9 @@ async function aiResolve(data,source,base,local,controller){
 }
 async function aiExecuteRead(read,source,base,controller){
   const {plan,filter}=ScheduleDialogue.prepare(read,source,base,aiQueryGroups(),aiFrames);
+  await aiRunRead(plan,filter,source,base,controller);
+}
+async function aiRunRead(plan,filter,source,base,controller){
   aiProgress("正在核对本机日程…");
   const empty={...plan,terms:[],birthday:null,literal:false};
   if(plan.answer==="remaining"&&plan.duration===null)empty.state="";
@@ -10857,13 +11376,15 @@ async function aiExecuteRead(read,source,base,controller){
   const words=plan.terms.join("、");
   let suggested=false;
   // References to an exact prior set are resolved by identity, including semantic hits.
-  if(plan.ids && ["select","resume"].includes(read.tool)){
+  if(plan.ids && ["select","resume"].includes(plan.tool)){
     cards=aiResultEvents({ids:plan.ids,scope:"all",terms:[],sort:plan.sort},today());
     if(!cards.length && plan.ids.size)throw new ScheduleAI.InterpretationError("details","刚才的记录已发生变化，请重新查询。");
   }else if(plan.terms.length && !plan.birthday && !plan.literal){
-    if(plan.answer && cards.length>1)cards=ScheduleAI.namedMatches(cards,words,plan.terms,assistantMatch);
+    if(plan.answer&&cards.length>1&&!plan.ids)cards=ScheduleAI.namedMatches(cards,words,plan.terms,assistantMatch);
     if(!cards.length&&eligible.length&&plan.tool!=="resume"&&plan.tool!=="select"){
-      cards=await aiRelatedCards(eligible,words,plan.terms,plan.aliases,controller,plan);
+      cards=await aiRelatedCards(eligible,words,plan.terms,plan.matchedTitles||plan.aliases,controller,plan);
+      if(cards.length)plan=aiRememberMatchedTitles(plan,cards);
+      if(!controller&&!cards.length)aiTurn.limited="本机未命中。可使用原问题重新查询，按提示授权候选比对。";
       suggested=!!cards.length;
     }
   }
@@ -10874,10 +11395,10 @@ async function aiExecuteRead(read,source,base,controller){
   }
   const summary=plan.summary;
   const actual={terms:[],scope:"all",ids:new Set(cards.map(ev=>ev.id)),summary,input:source,
-    presentation:plan.presentation,dates:plan.dates,sort:plan.sort,duration:null};
+    presentation:plan.presentation,dates:plan.dates,duration:null};
   const context={intent:"query",plan:actual,matchPlan:plan};
-  const previous=aiFrames.find(f=>f.number===plan.parents[0]);
-  if(previous&&["resume","select"].includes(read.tool)&&cards.length<plan.ids.size)
+  const previous=aiFrames.find(f=>f.number===plan.parents?.[0]);
+  if(previous&&["resume","select"].includes(plan.tool)&&cards.length<plan.ids.size)
     aiTurn.limited="有卡片已删除，仅显示仍在本机的记录。";
   if(filter){
     assistantState={};
@@ -10891,7 +11412,7 @@ async function aiExecuteRead(read,source,base,controller){
       return;
     }
     assistantChoose(cards,plan.terms,ev=>{
-      const single={intent:"query",plan:{...actual,ids:new Set([ev.id])},matchPlan:plan};
+      const single={intent:"query",plan:{...actual,ids:new Set([ev.id])},matchPlan:{...plan}};
       assistantAnswer(ev,source,true,plan.answer==="latest"?ev.title:"",suggested&&cards.length===1,plan,single);
     },summary,false,context);
     return;
@@ -11033,30 +11554,40 @@ function aiDraftFields(draft){
 function aiDraftKey(draft){
   return JSON.stringify([ScheduleAI.norm(draft.title || ""), draft.date, draft.time || ""]);
 }
+function aiStorageNote(){return sync.on?"（已存本机，云端同步状态请查看同步面板）":"（已存本机）";}
 function aiSaveDrafts(drafts){
   if(!srAssistant || aiPending || !drafts.length) return;
   var groups = allGroups();
-  if(drafts.some(function(d){ return d.groupIssue || (d.group && !d.createGroup && !groups.includes(d.group)); })){
+  if(drafts.some(function(d){ return d.groupIssue || (d.group && !validGroupName(d.group)) || (d.group && !d.createGroup && !groups.includes(d.group)); })){
     aiStatus.textContent = "分组需要核对，请重新识别或在表单中选择分组。";
     return;
   }
-  var existing = new Set(liveEvents().map(aiDraftKey)), now = Date.now(), saved = [];
-  drafts.forEach(function(draft){
-    var key = aiDraftKey(draft);
-    if(!draft.title || !parseYMD(draft.date) || existing.has(key)) return;
+  const existing=new Set(liveEvents().map(aiDraftKey)),now=Date.now(),saved=[];
+  const fresh=drafts.filter(d=>{
+    const key=aiDraftKey(d);
+    if(!d.title||!parseYMD(d.date)||existing.has(key))return false;
     existing.add(key);
-    saved.push(addSchedule(aiDraftFields(draft), now));
+    return true;
   });
-  if(!saved.length){ aiStatus.textContent = "所选日程已经存在。"; return; }
-  pruneExpanded();
-  save();
-  queueSync();
+  if(!fresh.length){
+    const match=liveEvents().find(ev=>aiDraftKey(ev)===aiDraftKey(drafts[0]));
+    aiStatus.textContent="所选日程已经存在，未覆盖原记录。";
+    if(match&&(match.note||"")!==(drafts[0].note||""))
+      aiStatus.textContent+="备注不同。原备注为"+(match.note||"无")+"。草稿备注为"+(drafts[0].note||"无");
+    return;
+  }
+  if(!commitSchedules(()=>{
+    for(const draft of fresh)saved.push(addSchedule(aiDraftFields(draft),now));
+    pruneExpanded();
+  },message=>{aiTurn.status.textContent=aiStatus.textContent=message;}))return;
+  aiStatus.textContent="";
   render();
   assistantState = saved.length === 1 ? {id:saved[0].id,anchor:saved[0].date} : {};
   aiTurn.widgets.replaceChildren();
   aiPublish((saved.length === 1 ? "已保存「" + saved[0].title + "」" : "已保存 " + saved.length + " 条日程") +
-    (saved.length < drafts.length ? "，已跳过重复日程" : ""), "action");
+    (saved.length < drafts.length ? "，已跳过重复日程" : "") + aiStorageNote(), "action");
   assistantShowCards(aiTurn.widgets,saved,[],null,true);
+  if(aiTurn.remainingDrafts?.length)aiNextDrafts(aiTurn.remainingDrafts);
 }
 function aiApplyDraft(draft){
   if(!srAssistant) return;
@@ -11066,7 +11597,7 @@ function aiApplyDraft(draft){
   aiFormOnSave = function(created){
     if(aiTurn !== turn) return;
     assistantState = {id:created.id,anchor:created.date};
-    const box = assistantBlock("已保存「" + created.title + "」","action",1);
+    const box = assistantBlock("已保存「" + created.title + "」"+aiStorageNote(),"action",1);
     assistantShowCards(box,[created],[],null,true);
   };
   fTitle.value = fields.title;
@@ -11159,6 +11690,7 @@ function aiRenderDrafts(drafts){
     const d = drafts[0], item = aiEl("div","ai-draft");
     const meta = aiEl("p","ai-meta ai-draft-meta");
     item.append(aiEl("strong","",d.title),meta);
+    if(d.basis)item.append(aiEl("p","ai-meta","计算基准："+d.basis));
     if(d.warnings.length) item.append(aiEl("p","ai-meta",d.warnings.join("、")));
     const actions = aiEl("div","ai-tools");
     const saveButton = aiButton("保存日程","btn primary",()=>aiSaveDrafts([d]));
@@ -11175,6 +11707,7 @@ function aiRenderDrafts(drafts){
     return;
   }
   var entries = [];
+  const availability=aiEl("p","ai-meta");aiTurn.widgets.append(availability);
   var existing = new Set(liveEvents().map(aiDraftKey));
   var saveMany = aiButton("保存所选日程", "btn primary", function(){
     aiSaveDrafts(entries.filter(function(entry){ return entry.check.checked && !entry.check.disabled; })
@@ -11190,13 +11723,15 @@ function aiRenderDrafts(drafts){
       if(entry.check.checked){ picked.add(key); n++; }
       entry.meta.replaceChildren.apply(entry.meta, aiDraftMeta(d, duplicate));
     });
+    const ready=entries.filter(e=>!e.check.disabled).length;
+    availability.textContent="本批 "+entries.length+" 条，可保存 "+ready+" 条，待补充或重复 "+(entries.length-ready)+" 条，已选 "+n+" 条。";
     saveMany.disabled = !n;
     saveMany.textContent = "保存所选 " + n + " 条";
   };
   drafts.forEach(function(draft){
     var card = aiEl("div", "ai-draft"), checkLabel = aiEl("label", "ai-check"), check = aiEl("input");
     check.type = "checkbox";
-    check.checked = !draft.warnings.length;
+    check.checked = draft.wanted ?? !draft.warnings.length;
     checkLabel.append(check, aiEl("span", "", "选中这条"));
     var title = aiEl("input"), timeField = aiEl("input");
     title.type = "text"; title.value = draft.title; title.maxLength = 240;
@@ -11215,7 +11750,7 @@ function aiRenderDrafts(drafts){
     const entry = {draft,check,meta,wanted:check.checked};
     entries.push(entry);
     check.addEventListener("change",()=>{
-      entry.wanted = check.checked;
+      draft.wanted = entry.wanted = check.checked;
       selectedKeys();
     });
     card.append(checkLabel, fields, meta, aiDraftControls(draft,selectedKeys));
@@ -11251,6 +11786,7 @@ function aiMatches(ev, t, plan){
   var r = resolve(ev, base);
   if(plan.dates && (!r || ymd(r.date) < plan.dates[0] || ymd(r.date) > plan.dates[1])) return false;
   if(plan.answer === "remaining"){
+    if(plan.birthday&&plan.duration===null&&modeOf(ev)==="up")return true;
     if(!r || modeOf(ev) === "up") return false;
     if(plan.state === "due" && plan.duration === null) return true;
   }
