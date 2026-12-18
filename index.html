@@ -665,6 +665,33 @@ body.sc-mode{overflow-x:clip}
 .sc-card.done .sc-name{text-decoration:line-through}
 #scNote{display:block;box-sizing:border-box;width:100%;font-size:16px;min-height:48px;max-height:22dvh;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);padding:10px 12px;resize:vertical;overscroll-behavior:contain}
 #scSaveError{color:var(--lsw-del-fg);font-size:14px;overflow-wrap:anywhere}
+.sc-title button,.sc-inline button,#scClear,#scClock{border:0;cursor:pointer;font-family:inherit}
+.sc-add-note{flex:1 1 4em;min-height:32px;text-align:left;background:none;color:var(--text-3);font-size:14px;padding:0 4px}
+@media(hover:hover) and (pointer:fine){
+  .sc-add-note:not(:hover):not(:focus-visible){color:transparent}
+  .sc-add-note:hover{color:var(--c);background:var(--surface-2);border-radius:8px}
+}
+body.sc-writing{cursor:pointer}
+.sc-inline textarea:focus{outline:2px solid #2f86f6;outline-offset:1px}
+.sc-inline{margin:8px 0;flex:1 0 100%;min-width:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sc-inline textarea{flex:1 0 100%;min-width:0;width:100%;box-sizing:border-box;resize:vertical;line-height:1.4;padding:9px;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;font-size:16px;font-family:inherit;user-select:text;-webkit-user-select:text}
+.sc-inline button,#scClear{font-size:14px;font-weight:600;padding:0 8px;color:var(--text-2);background:none;min-height:40px}
+.sc-inline .sc-save{color:white;background:#2173de;border-radius:10px;padding:0 14px}
+.sc-inline .sc-clear,#scClear{color:#de4238;margin-right:auto}
+.sc-inline [role=alert]{width:100%;font-size:14px;color:var(--text-2)}
+.sc-note-label{display:flex;align-items:center;justify-content:space-between;min-height:26px}
+.sc-note-label #scClear{margin:-9px 0 -5px;padding:0 5px}
+#scClock{display:flex;width:100%;align-items:center;justify-content:space-between;padding:6px 10px 6px 14px;background:var(--surface-2);border-radius:12px;color:var(--text);font-size:16px}
+#scClock b{font-size:20px;font-variant-numeric:tabular-nums;background:var(--surface);padding:5px 11px;border-radius:9px;color:var(--text)}
+#scClock[aria-expanded=true] b{color:#2f86f6}
+#scWheels{--row:clamp(32px,5.2dvh,42px);display:flex;justify-content:center;position:relative;margin-top:6px;font-variant-numeric:tabular-nums}
+#scWheels::before{content:":";position:absolute;inset:40% 0;background:var(--surface-2);border-radius:10px;display:grid;place-items:center;font-size:21px;font-weight:700;pointer-events:none}
+.sc-wheel{width:35%;height:calc(5 * var(--row));overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;position:relative;mask-image:linear-gradient(transparent,#000 38% 62%,transparent);cursor:pointer;touch-action:pan-y}
+.sc-wheel::before,.sc-wheel::after{content:"";display:block;height:40%}
+.sc-wheel div{height:var(--row);line-height:var(--row);text-align:center;scroll-snap-align:center;font-size:20px;color:var(--text-2)}
+.sc-wheel div[aria-selected=true]{color:var(--text);font-size:24px;font-weight:650}
+.sc-wheel:focus-visible{outline:2px solid #2f86f6;outline-offset:-3px;border-radius:10px}
+#scClock[hidden],#scWheels[hidden],#scAt[hidden],.sc-inline button[hidden],#scClear[hidden]{display:none}
 .sc-sub{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--text-3)}
 .sc-bar{height:6px;border-radius:99px;background:var(--surface-2);margin-top:12px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
 .sc-bar span{display:block;height:100%;border-radius:99px;background:var(--c);transition:width .9s linear}
@@ -2421,7 +2448,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       <input type="text" id="scTitle" maxlength="40" placeholder="比如：开会、泡面好了" enterkeyhint="done">
     </div>
     <div class="field">
-      <label for="scNote">备注</label>
+      <div class="sc-note-label"><label for="scNote">备注</label><button id="scClear" type="button" hidden>清除</button></div>
       <textarea id="scNote" maxlength="500" rows="2" placeholder="选填，显示在名称后面"></textarea>
     </div>
     <p id="scSaveError" role="alert" hidden></p>
@@ -2443,6 +2470,11 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       </div>
     </div>
     <div class="sc-pane" id="scPaneAt" hidden>
+      <button type="button" id="scClock" aria-expanded="false" aria-controls="scWheels" hidden>到点时间<b></b></button>
+      <div id="scWheels" hidden>
+        <div class="sc-wheel" tabindex="0" role="listbox" aria-label="小时"></div>
+        <div class="sc-wheel" tabindex="0" role="listbox" aria-label="分钟"></div>
+      </div>
       <input type="time" id="scAt" class="sc-time" aria-label="几点">
     </div>
     <p class="sc-preview" id="scPreview"></p>
@@ -6754,7 +6786,7 @@ function dragEnabled(){ return scView || state.sort === "manual" && !odView && !
 function dragScope(target){
   if(scView){
     const item=target.closest("#scList .sc-card");
-    if(!item || target.closest("button") || scSwipe?.isOpen() || scSwipe?.active() ||
+    if(scDraft || !item || target.closest("button") || scSwipe?.isOpen() || scSwipe?.active() ||
        !scMask.hidden || !scCfMask.hidden || document.body.classList.contains("just-dragged")) return null;
     const box=item.parentElement,items=[...box.querySelectorAll('[data-lane="'+item.dataset.lane+'"]')];
     return items.length>1?{item,box,items,short:true}:null;
@@ -8238,6 +8270,92 @@ function scPaintBadge(now){
 
 /* 一张卡：左侧彩色竖条 + 标题 + 大数字 + 进度条。颜色走 --c，和日程卡片同一套色板。
    整张卡是个 div（已超时的卡里还有「知道了」按钮，button 里不能套 button），用 role=button 保住可点的语义 */
+/* 卡片备注只提交这一项。编辑时延迟列表重建，秒数仍照常刷新。 */
+var scDraft = null;
+function scInlineNote(x,trigger){
+  if(scDraft)return;
+  scSwipe?.close(false);
+  const original=cleanNote(x.note), version=x.updatedAt;
+  const form=document.createElement("form");
+  form.className="sc-inline";
+  form.innerHTML='<textarea aria-label="倒计时备注" rows="2" maxlength="500" placeholder="输入备注"></textarea>'+
+    '<button type="button" class="sc-clear">清除</button><button type="button" class="sc-cancel">取消</button>'+
+    '<button type="button" class="sc-save">保存</button><span role="alert" hidden></span>';
+  const input=form.querySelector("textarea"),clear=form.querySelector(".sc-clear"),error=form.querySelector("[role=alert]");
+  const editor={sheet:form,saveName:"备注",close,finish};
+  scDraft=editor;
+  document.body.classList.add('sc-writing');
+  trigger.closest(".sc-top").after(form);
+  trigger.remove();
+  input.value=original;
+  clear.hidden=!input.value;
+  input.oninput=()=>{clear.hidden=!input.value;};
+  form.onclick=e=>e.stopPropagation();
+  form.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.isComposing||e.keyCode===229)return;
+    if(e.key==="Escape"){e.preventDefault();close();}
+    if(e.key==="Enter"&&e.target===input&&!e.shiftKey){e.preventDefault();finish();}
+  };
+  function close(){
+    if(scDraft!==editor)return;
+    scDraft=null;
+    document.body.classList.remove('sc-writing');
+    scRender();
+  }
+  function finish(){
+    if(cleanNote(input.value)===original)return close();
+    if(!original)return form.requestSubmit();
+    dcOpen(editor);
+    if(!cleanNote(input.value)){
+      document.getElementById("dcTitle").textContent="清除这条备注？";
+      document.getElementById("dcHint").textContent="倒计时和名称会保留。";
+      dcSave.textContent="清除备注";
+    }
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const current=scFind(x.id),note=cleanNote(input.value);
+    function warn(msg){error.textContent=msg;error.hidden=false;input.focus();}
+    if(!current||current.deletedAt||current.updatedAt!==version)
+      return warn("这条倒计时已变化，请复制草稿后取消并重新打开。");
+    const next={...current,updatedAt:Math.max(Date.now(),(version||0)+1)};
+    if(note)next.note=note;else delete next.note;
+    const before=sc.items;
+    sc.items=before.map(v=>v===current?next:v);
+    if(!scSave()){sc.items=before;return warn("未保存，请检查存储空间后重试。");}
+    close();queueSync();
+  };
+  form.querySelector(".sc-save").onclick=finish;
+  form.querySelector(".sc-cancel").onclick=close;
+  clear.onclick=()=>{input.value="";clear.hidden=true;input.focus();finish();};
+  input.focus();
+  input.setSelectionRange(input.value.length,input.value.length);
+  form.scrollIntoView({block:"nearest"});
+}
+function scOutsideDraft(e){
+  return scDraft && dcMask.hidden && askMask.hidden && !scDraft.sheet.contains(e.target);
+}
+/* WebKit 轻触非控件区域时可能没有 click。只接管没有滑动的单指轻触。 */
+let scOutsideTap=null;
+document.addEventListener("touchstart",e=>{
+  scOutsideTap=e.touches.length===1&&scOutsideDraft(e)?e.touches[0]:null;
+},{capture:true,passive:true});
+document.addEventListener("touchmove",e=>{
+  const t=e.touches[0];
+  if(scOutsideTap&&Math.hypot(t.clientX-scOutsideTap.clientX,t.clientY-scOutsideTap.clientY)>8)scOutsideTap=null;
+},{capture:true,passive:true});
+document.addEventListener("touchend",e=>{
+  if(!scOutsideTap||!scOutsideDraft(e)||!e.cancelable)return;
+  scOutsideTap=null;
+  e.preventDefault();
+  scDraft.finish();
+},{capture:true,passive:false});
+document.addEventListener("click",e=>{
+  if(!scOutsideDraft(e))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  scDraft.finish();
+},true);
 function scCard(x, st, now){
   var el = document.createElement("div");
   el.className = "sc-card " + st;
@@ -8255,10 +8373,14 @@ function scCard(x, st, now){
   var top = document.createElement("div"); top.className = "sc-top";
   var tt = document.createElement("span"); tt.className = "sc-title"; tt.textContent = x.title || "倒计时";
   const note=cleanNote(x.note);
-  if(note){
-    const name=document.createElement("span"),preview=document.createElement("span");
+  {
+    const name=document.createElement("span"),preview=document.createElement("button");
     name.className="sc-name";name.textContent=tt.textContent;
-    preview.className="sc-note";preview.textContent=note;preview.title=note;
+    preview.type="button";
+    preview.className=note?"sc-note":"sc-add-note";
+    preview.textContent=note||"＋ 备注";
+    preview.title=note||"添加备注";
+    preview.onclick=e=>{e.stopPropagation();scInlineNote(x,preview);};
     tt.classList.add("has-note");
     tt.replaceChildren(name,preview);
   }
@@ -8286,18 +8408,18 @@ function scCard(x, st, now){
   el.appendChild(body);
   /* 轻点编辑，左右滑动和鼠标右键共用 scActions。 */
   el.addEventListener("click", function(){ scOpenEdit(x.id); });
-  el.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); scOpenEdit(x.id); } });
+  el.addEventListener("keydown", function(e){ if(e.target===el&&(e.key === "Enter" || e.key === " ")){ e.preventDefault(); scOpenEdit(x.id); } });
   return el;
 }
 
 /* 每秒只改数字和进度条；某一条换了状态（到点了/被别的设备改了）才整块重建 */
 function scTick(){
   var now = Date.now();
-  if(ymd(today()) !== scDayKey){ scPurge(); scRender(); return; }
+  if(!scDraft && ymd(today()) !== scDayKey){ scPurge(); scRender(); return; }
   scPaintBadge(now);
   if(!scView) return;
   var key = scLive().map(function(x){ return x.id + scState(x, now) + (x.pinned ? "p" : ""); }).join("|");
-  if(key !== scKey){ scRender(); return; }
+  if(key !== scKey && !scDraft){ scRender(); return; }
   var cards = document.querySelectorAll("#scList [data-sc]");
   for(var i = 0; i < cards.length; i++) scPaintCard(cards[i], now);
 }
@@ -8305,6 +8427,7 @@ function scPaintCard(el, now){
   var x = scFind(el.getAttribute("data-sc"));
   if(!x) return;
   var st = scState(x, now), num = el.querySelector(".sc-num");
+  if(!num || (st==="run"&&!el.querySelector(".sc-bar")))return;
   if(st === "run"){
     var left = scLeft(x, now);
     scPaintNum(num, left);
@@ -8316,7 +8439,8 @@ function scPaintCard(el, now){
 }
 
 function scRender(){
-  if(dragShort) return;
+  if(dragShort || (scDraft && scView)) return;
+  if(!scView){scDraft=null;document.body.classList.remove('sc-writing');}
   var now = Date.now(), box = document.getElementById("scList");
   scPaintBadge(now);
   document.body.classList.toggle("sc-mode", scView);
@@ -8437,7 +8561,7 @@ var scMask = document.getElementById("scMask");
 var scSheet = document.getElementById("scSheet");
 var scTitle = document.getElementById("scTitle");
 var scAt = document.getElementById("scAt");
-var scMin = 30;               /* 「多久后」当前选的分钟数；"custom" 表示用下面两个输入框 */
+var scMin = "custom";               /* 「多久后」当前选的分钟数；"custom" 表示用下面两个输入框 */
 var scEditId = null;          /* 正在编辑哪一条；null = 新建 */
 var scTimeTouched = false;    /* 编辑时动没动过时间：没动就保持原来的到点时刻，不重新计时 */
 var scOrig = "";              /* 打开时的表单快照，各退出入口共用 */
@@ -8448,6 +8572,74 @@ function scSetColor(c){ var r = scSheet.querySelector('input[name="scColor"][val
 /* 新建时默认颜色：按条数在色板里轮换，一屏卡片自然就是彩色的 */
 function scNextColor(){ return COLORS[scLive().filter(function(x){ return !x.doneAt; }).length % COLORS.length]; }
 const scNote=document.getElementById("scNote"),scError=document.getElementById("scSaveError");
+const scClear=document.getElementById("scClear");
+scNote.addEventListener("input",()=>{scClear.hidden=!scNote.value;});
+scClear.onclick=()=>{scNote.value="";scClear.hidden=true;scNote.focus();};
+
+/* 桌面用可键入的时、分滚轮。触屏沿用系统时间选择。 */
+const scClock=document.getElementById("scClock"), scWheels=document.getElementById("scWheels");
+const scDesktop=matchMedia("(pointer:fine)").matches;
+scAt.hidden=scDesktop;
+scClock.hidden=!scDesktop;
+function scFoldClock(){
+  scWheels.hidden=true;
+  scClock.setAttribute("aria-expanded","false");
+}
+function scBuildWheel(wheel,index){
+  const count=index?60:24;
+  let pos=count+Number(scAt.value.split(":")[index]),digit="",last=0;
+  wheel.replaceChildren();
+  for(let i=0;i<count*3;i++){
+    const row=document.createElement("div");
+    row.textContent=pad(i%count);
+    row.setAttribute("role","option");
+    wheel.append(row);
+  }
+  const height=()=>wheel.firstChild.getBoundingClientRect().height;
+  function select(i,align){
+    const changed=pos%count!==i%count;
+    wheel.children[pos].removeAttribute("aria-selected");
+    pos=i;
+    wheel.children[pos].setAttribute("aria-selected","true");
+    if(align)wheel.scrollTop=pos*height();
+    if(!changed)return;
+    const parts=scAt.value.split(":");
+    parts[index]=pad(pos%count);
+    scAt.value=parts.join(":");
+    scTouchTime();
+  }
+  function go(n){select(count+((n%count)+count)%count,true);}
+  wheel.onblur=()=>{digit="";};
+  wheel.onclick=e=>{if(e.target!==wheel)go(Number(e.target.textContent));};
+  wheel.onscroll=()=>{
+    if(!wheel.clientHeight)return;
+    const i=Math.round(wheel.scrollTop/height());
+    if(i>=0&&i<count*3)select(i,false);
+  };
+  wheel.onscrollend=()=>{if(wheel.clientHeight&&(pos<count||pos>=count*2))go(pos);};
+  wheel.onkeydown=e=>{
+    if(e.key==="ArrowDown"||e.key==="ArrowUp")go(pos+(e.key==="ArrowDown"?1:-1));
+    else if(e.key==="Enter"||e.key==="Escape"){scFoldClock();scClock.focus();}
+    else if(/^[0-9]$/.test(e.key)){
+      const now=Date.now(),pair=now-last<1200&&digit!==""&&Number(digit+e.key)<count;
+      go(Number(pair?digit+e.key:e.key));
+      digit=pair?"":e.key;last=now;
+    }else return;
+    e.stopPropagation();e.preventDefault();
+  };
+  select(pos,true);
+}
+scClock.onclick=()=>{
+  if(!scWheels.hidden)return scFoldClock();
+  scWheels.hidden=false;
+  scClock.setAttribute("aria-expanded","true");
+  [...scWheels.children].forEach(scBuildWheel);
+  scWheels.firstElementChild.focus({preventScroll:true});
+  scWheels.scrollIntoView({block:"nearest"});
+};
+scSheet.addEventListener("click",e=>{
+  if(!e.target.closest("#scPaneAt"))scFoldClock();
+});
 let scEditingVersion;
 function scFormSnap(){
   return JSON.stringify([scTitle.value.trim(), scNote.value, scPickedColor(), scKind(), scMin, scAt.value,
@@ -8478,6 +8670,8 @@ function scDur(ms){
   return ((h ? h + " 小时 " : "") + (m || !h ? m + " 分钟" : "")).trim();
 }
 function scPaintForm(){
+  scClear.hidden=!scNote.value;
+  scClock.querySelector("b").textContent=scAt.value;
   var inMode = scKind() === "in";
   document.getElementById("scPaneIn").hidden = !inMode;
   document.getElementById("scPaneAt").hidden = inMode;
@@ -8494,6 +8688,9 @@ function scPaintForm(){
   }
   var t = scFormTarget();
   pv.classList.toggle("bad", !t);
+  if(!t && inMode && scMin==="custom" && !document.getElementById("scH").value && !document.getElementById("scM").value){
+    pv.classList.remove("bad");pv.textContent="填写时长或选择上方的快捷时间";return;
+  }
   if(!t){ pv.textContent = inMode ? "填一下几小时几分钟" : "选一个时刻"; return; }
   pv.innerHTML = "将在 <b></b> 到点，还有 <b></b>";
   var bs = pv.querySelectorAll("b");
@@ -8502,7 +8699,8 @@ function scPaintForm(){
 }
 function scResetTimeFields(){
   document.getElementById("scKindIn").checked = true;
-  scMin = 30;
+  scFoldClock();
+  scMin = "custom";
   document.getElementById("scH").value = ""; document.getElementById("scM").value = "";
   var d = new Date(Date.now() + 60 * 60000);            /* 「到点」默认一小时后，取整到 5 分钟 */
   d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
@@ -8565,7 +8763,15 @@ function scCloseAdd(){
   document.body.style.overflow = "";
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
-function scTouchTime(){ scTimeTouched = true; scPaintForm(); }
+function scTouchTime(){
+  const current=scEditId&&scFind(scEditId);
+  scTimeTouched=true;
+  if(current&&scKind()==="at"&&!current.doneAt&&current.target>Date.now()){
+    const d=new Date(current.target);
+    scTimeTouched=scAt.value!==pad(d.getHours())+":"+pad(d.getMinutes());
+  }
+  scPaintForm();
+}
 
 /* ---- 删除确认 ---- */
 var scCfMask = document.getElementById("scCfMask");
@@ -8614,7 +8820,7 @@ scSheet.addEventListener("submit", function(e){
     warn("倒计时已被修改或删除。请先复制备注，再重新打开。");return;
   }
   var t = (x && !scTimeTouched) ? x.target : scFormTarget();
-  if(!t){ scPaintForm(); document.getElementById("scPreview").scrollIntoView({block:"nearest"}); return; }
+  if(!t){ scPaintForm(); if(scKind()==="in"){const pv=document.getElementById("scPreview");pv.textContent="请填写大于 0 的时长";pv.classList.add("bad");} document.getElementById("scPreview").scrollIntoView({block:"nearest"}); return; }
   var title = scTitle.value.trim();
   if(!title){                            /* 没起名字就用时间当名字，列表里也分得清 */
     title = scKind() === "at" ? scWhen(t) + " 到点" : scDur(t - now) + "倒计时";
@@ -8823,7 +9029,7 @@ function scActions(x,side=0){
 scSafe(function(){
   scSwipe = SwipeActions({
     root: document.getElementById("scList"), item: "[data-sc]",
-    blocked: function(){ return dragOn || !scView || !scMask.hidden || !scCfMask.hidden || !cmMask.hidden || !askMask.hidden; },
+    blocked: function(){ return !!scDraft || dragOn || !scView || !scMask.hidden || !scCfMask.hidden || !cmMask.hidden || !askMask.hidden; },
     onLock: function(){dragCancelHold();pressEnd(true);},
     actions: function(el,side){
       const x=scFind(el.dataset.sc);

@@ -59,7 +59,7 @@ async function test(browser,type,width){
      await wait(550);await shot("左滑");
      await hit(p.locator("#scList .lsw-acts button").filter({hasText:"备注"}));
      assert.equal(await p.evaluate(()=>document.activeElement.id),"scNote");
-   }else await hit(card);
+   }else await hit(card.locator('.sc-name'));
    const note="切到第二个账号\n明天再看";
    await p.locator("#scNote").fill(note);
    const outside=async()=>{
@@ -104,12 +104,12 @@ async function test(browser,type,width){
      const [left,right]=[row.querySelector(".sc-title"),row.querySelector(".sc-sub")].map(el=>el.getBoundingClientRect());
      return left.right<=right.left+1||left.bottom<=right.top+1;
    })&&document.documentElement.scrollWidth<=innerWidth));
-   await shot("备注");await hit(card);await p.locator("#scNote").fill("");await hit("#scCancel");
+   await shot("备注");await hit(card.locator('.sc-name'));await p.locator("#scNote").fill("");await hit("#scCancel");
    await checkPrompt();await hit("#dcDrop");
    assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").note),note);
-   await hit(card);await p.locator("#scNote").fill("");await hit("#scStart");
+   await hit(card.locator('.sc-name'));await p.locator("#scNote").fill("");await hit("#scStart");
    assert.equal(await card.locator(".sc-note").count(),0);
-   await hit(card);await outside();assert.ok(!await p.isVisible("#scMask"));
+   await hit(card.locator('.sc-name'));await outside();assert.ok(!await p.isVisible("#scMask"));
    await hit("#addBtn");await p.fill("#scTitle","临时草稿");await outside();await checkPrompt();
    await hit("#dcDrop");assert.equal(await p.locator("#scList [data-sc]").count(),3);
    const order=()=>p.locator("#scList [data-sc]").evaluateAll(nodes=>nodes.map(n=>n.dataset.sc));
