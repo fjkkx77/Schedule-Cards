@@ -30,7 +30,7 @@ async function check(browser,type,width){
       const body=fs.readFileSync(path.join(root,name),"utf8").replace("gsSafe(gsLoad);                ","Object.defineProperties(window,{aiPending:{get:()=>aiPending},aiTurn:{get:()=>aiTurn},fvAiPlan:{get:()=>fvAiPlan}}); Object.assign(window,{liveEvents,aiResultEvents,today});gsSafe(gsLoad);");
       return route.fulfill({body,contentType:"text/html; charset=utf-8"});
     }
-    if(["schedule-ai.js","dialogue.js","tune-panel.js","qrcode.js"].includes(name))
+    if(["schedule-ai.js","dialogue.js","tune-panel.js","qrcode.js","views.js"].includes(name))
       return route.fulfill({path:path.join(root,name)});
     return route.abort();
   });

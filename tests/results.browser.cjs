@@ -20,7 +20,7 @@ async function test(browser,type,width){
      return r.fulfill({contentType:"text/html",body:html.replace('startSyncLoops();',
        'window.inspectSchedule=()=>({state,gs,gsDirty,scFind,liveEvents,aiFrames,STORE_KEY,GS_KEY});startSyncLoops();')});
    }
-   if(["dialogue.js","schedule-ai.js","tune-panel.js","qrcode.js"].includes(name))return r.fulfill({path:path.join(root,name)});
+   if(["dialogue.js","schedule-ai.js","tune-panel.js","qrcode.js","views.js"].includes(name))return r.fulfill({path:path.join(root,name)});
    return r.abort();
  });
  const hit=selector=>(typeof selector==="string"?p.locator(selector):selector)[touch?"tap":"click"]();
