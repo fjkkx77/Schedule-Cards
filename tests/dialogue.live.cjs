@@ -5,6 +5,40 @@ const proxy=process.env.HTTPS_PROXY;
 if(!proxy||!/^https?:$/.test(new URL(proxy).protocol))throw Error("代理不可用，未发起请求");
 http.setGlobalProxyFromEnv({HTTPS_PROXY:proxy});
 const nonce=randomBytes(24).toString("hex");
+const goals=process.argv.includes("--goals");
+// Never forward the key to the browser under test. Only synthetic inputs reach the existing handler.
+async function runGoals(key,res){
+ const {chromium}=require("playwright-core"),{Writable}=require("node:stream");
+ const {verify}=require("./goals.browser.cjs");
+ const b=await chromium.launch();
+ let count=0,done=0,pass=0,halt=false;
+ const invoke=async body=>{
+   if(res.destroyed||halt||count>=24)throw Error("stopped");
+   count++;
+   const chunks=[];
+   const out=new Writable({write(chunk,encoding,cb){chunks.push(Buffer.from(chunk));cb();}});
+   out.setHeader=(k,v)=>{if(k.toLowerCase()==="content-type")out.type=v;};
+   out.status=n=>{out.statusCode=n;return out;};
+   out.json=data=>out.end(JSON.stringify(data));
+   const close=()=>out.destroy();
+   res.once("close",close);
+   try{
+     await api({method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+key},body},out);
+   }finally{res.off("close",close);}
+   const status=out.statusCode||502;
+   if(status!==200)halt=true;
+   return {status,body:Buffer.concat(chunks),contentType:out.type||"application/json"};
+ };
+ try{
+   await verify(b,390,invoke,result=>{
+     done++;if(result.pass)pass++;
+     console.log(JSON.stringify(result));
+     const message=done+" / 8　通过 "+pass+"　已调用 "+count+" 次"+(halt?"　已停止后续调用":"");
+     res.write(JSON.stringify({done,message})+"\n");
+     if(halt||res.destroyed)throw Error("stopped");
+   });
+ }finally{key="";await b.close();}
+}
 let started=false,origin;
 const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>日程助手 · 本机验收</title><style>body{background:#edf2f8;color:#192c43;font:16px/1.7 system-ui;padding:5vw}main{max-width:32rem;margin:6vh auto;background:white;border-radius:24px;box-shadow:0 10px 36px #16365c10;padding:clamp(18px,5vw,42px)}h1{font-size:1.5rem;margin:4px 0}small{font-weight:700;color:#275aae}input,button,progress{font:inherit;padding:10px;border-radius:12px;box-sizing:border-box;width:100%;margin:6px 0}input{border:1px solid #9dacbf}button{background:#245ac5;color:white;border:0}p{color:#4a5f74}progress{padding:0}</style>
@@ -21,13 +55,22 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Content-Security-Policy","default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'; form-action 'none'");
   if("http://"+req.headers.host!==origin||started){res.writeHead(403).end();return;}
-  if(req.method==="GET"&&req.url==="/"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(page);return;}
+  if(req.method==="GET"&&req.url==="/"){
+    const html=goals?page.replace("100 条自然语言测试","8 项智能界面实测").replace("开始 100 条测试","开始测试（最多 24 次付费调用）").replace('max="100"','max="8"'):page;
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(html);return;
+  }
   if(req.url!=="/run"||req.method!=="POST"||req.headers.origin!==origin||req.headers["x-session"]!==nonce){res.writeHead(403).end();return;}
   let key="";
   for await(const chunk of req){key+=chunk;if(key.length>128)break;}
   if(started||!/^sk-[a-zA-Z0-9_-]{8,120}$/.test(key)){res.writeHead(400).end();return;}
   started=true;
   res.writeHead(200,{"Content-Type":"application/x-ndjson; charset=utf-8"});
+  if(goals){
+    try{await runGoals(key,res);}
+    catch{res.write(JSON.stringify({done:0,message:"已停止，请检查调用状态与浏览器环境。"})+"\n");}
+    finally{key="";res.end();server.close();}
+    return;
+  }
   let done=0,pass=0,index=0,stop=false,errors=0;
   const report=message=>res.write(JSON.stringify({done,message})+"\n");
   async function worker(){

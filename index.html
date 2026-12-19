@@ -1909,6 +1909,15 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .iv-root .ai-tools .btn{flex:auto}
 .iv-shelf .btn{background:var(--surface)}
 .iv-part input,.iv-part select{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;color:var(--text);background:var(--surface-2);border:0;border-radius:10px;padding:7px;margin:4px 0;box-sizing:border-box}
+.iv-price{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.iv-price>div{flex:1 1 6em;min-width:0}
+.iv-price small{display:block;font-variant-numeric:tabular-nums}
+.iv-price>input{flex:1 1 5em;width:5em;max-width:10em}
+.iv-price label{display:flex;align-items:center;gap:6px;min-height:44px;font-size:14px;cursor:pointer}
+.iv-price input[type=checkbox]{width:18px;min-height:18px;height:18px;margin:0;padding:0;accent-color:var(--lsw-pin-fg)}
+.iv-price input[aria-invalid=true]{outline:2px solid #ce5144}
+.iv-report{margin-block:10px;font-variant-numeric:tabular-nums}
+.iv-report .iv-nav{padding-block:4px}
 .iv-part svg{display:block;width:100%;color:var(--lsw-pin-fg)}
 .iv-ring{display:grid;place-items:center;width:8rem;aspect-ratio:1;border-radius:50%;margin:12px auto}
 .iv-ring b{display:grid;place-items:center;width:72%;aspect-ratio:1;border-radius:50%;background:var(--surface)}
@@ -1928,6 +1937,32 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .iv-week button{background:var(--surface-2)}
 @media(prefers-reduced-motion:no-preference){.iv-bin,.iv-day{transition:background .18s,color .18s}}
 
+.ar-directory,#scTemplates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:10px;margin:6px 0 14px}
+.ar-folder,.sc-template{display:flex;align-items:center;background:var(--surface);box-shadow:var(--shadow-sm);border:0;border-radius:16px;min-width:0;color:var(--text);overflow:hidden}
+.ar-folder{gap:12px;padding:14px;text-align:left;font-size:16px;font-weight:750;min-height:60px}
+.ar-folder span,.sc-launch strong{min-width:0;overflow-wrap:anywhere}
+.ar-folder svg{color:var(--lsw-arc-fg);flex:none}
+.ar-folder small{margin-left:auto;color:var(--text-2);white-space:pre}
+.shelf-hint{font-size:13px;color:var(--text-2);padding:0 6px}
+.shelf-link,.sc-template-more,.sc-launch{font:inherit;border:0;color:var(--lsw-pin-fg);background:none;min-height:44px;min-width:44px;touch-action:manipulation}
+.shelf-link{font-size:14px;font-weight:700;flex:none;padding:0 6px;letter-spacing:normal}
+#arHead{gap:6px}
+#arHead .g-name{overflow-wrap:anywhere}
+#arHead .od-done{padding:0 12px}
+#arHead:has(#arBack:not([hidden])) #arDone{display:none}
+.sc-template-head{display:flex;align-items:center;justify-content:space-between;color:var(--text-2);font-size:14px;font-weight:700;padding-left:6px}
+#scTemplates:empty{display:none}
+.sc-template-more{align-self:stretch;font-size:13px;color:var(--text-2)}
+.sc-launch{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;color:var(--text);padding:12px}
+.sc-launch::before{content:"";border:7px solid transparent;border-left:11px solid var(--tint);border-right:0}
+.sc-launch small{margin-left:auto;color:var(--text-2);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sc-launch:active,.ar-folder:active,.sc-template-more:active{background:var(--surface-2)}
+#aiTurns [data-ai-card]{position:relative;background:var(--surface);touch-action:pan-y}
+#aiTurns .lsw-btn{font-size:12px;border-radius:12px;gap:1px}
+#aiTurns .lsw-ico{width:18px;height:18px}
+#aiTurns .lsw-acts+.sr-row:nth-child(2){border-top:0}
+.cm-sheet:not(.sc-menu) #cmOpts{overflow-y:auto;overscroll-behavior:contain;max-height:55vh;max-height:55dvh}
+#cmOpts .cm-opt{overflow-wrap:anywhere;text-align:left;flex-shrink:0}
 </style>
 </head>
 <body>
@@ -2001,7 +2036,10 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 
   <!-- 归档区的标题行：同「只看已过期」那一行的写法，色条换成归档紫 -->
   <div class="group-head pinned-head od-head ar-head" id="arHead" hidden>
+      <button type="button" class="shelf-link" id="arBack" hidden>‹ 目录</button>
     <span class="g-name">归档区</span><span class="g-count" id="arCount">0</span>
+      <button type="button" class="shelf-link" id="arNewFolder">＋ 文件夹</button>
+      <button type="button" class="shelf-link" id="arManage" hidden>管理</button>
     <button type="button" class="od-done" id="arDone">完成</button>
   </div>
 
@@ -2050,6 +2088,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       <button type="button" class="od-done" id="scDone">完成</button>
     </div>
     <p class="hint sc-sync-err" id="scSyncErr" hidden></p>
+      <div class="sc-template-head"><span>常用模板 · 本机</span><button type="button" class="shelf-link" id="scNewTemplate">＋ 新建模板</button></div>
+      <div id="scTemplates"></div>
     <div id="scList"></div>
   </section>
 
@@ -2535,7 +2575,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 
 
 <script src="schedule-ai.js?v=20"></script>
-<script src="views.js?v=1"></script>
+<script src="views.js?v=2"></script>
 <script src="dialogue.js?v=2"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
@@ -2578,6 +2618,7 @@ function load(){
     if(d && typeof d.showDateInList === "boolean") state.showDateInList = d.showDateInList;
     if(d && d.theme) state.theme = d.theme;
     if(d && Array.isArray(d.expanded)) state.expanded = d.expanded;
+    if(Array.isArray(d?.archiveFolders))state.archiveFolders=d.archiveFolders.filter(validFolder=>typeof validFolder==="string"&&validGroupName(validFolder));
   }catch(e){
     state.events = seed();
   }
@@ -3164,6 +3205,127 @@ function renderOverdue(t, make, isCard){
    · 归档的日程不跟着分组改名 / 解散 / 连同删除变，它记的是放进来时的样子 */
 var arView = false;       /* 是否处于归档区 */
 var arScrollY = 0;        /* 进来前主页滚到哪 */
+let arFolder, folderEdit;
+const folderIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
+const editIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4l4 4L8 20H4zM13 7l4 4"/></svg>';
+function localOptions(title,subtitle,actions){
+  cmClose();
+  document.getElementById("cmSheet").classList.remove("sc-menu");
+  document.getElementById("cmDot").style.background="var(--lsw-arc-fg)";
+  document.getElementById("cmTitleTxt").textContent=title;
+  const sub=document.getElementById("cmSub");
+  sub.hidden=!subtitle;sub.textContent=subtitle;
+  const box=document.getElementById("cmOpts");box.replaceChildren();
+  for(const [label,act,danger] of actions){
+    const b=aiButton(label,"cm-opt"+(danger?" danger":""),()=>{cmClose();act();});
+    box.append(b);
+  }
+  cmMask.hidden=false;box.firstChild?.focus({preventScroll:true});
+}
+function arNames(){
+  return [...new Set([...(state.archiveFolders||[]),...archivedEvents().map(x=>x.archiveFolder)].filter(x=>typeof x==="string"&&x.trim()))];
+}
+function arWrite(names,update){
+  const prior=state.archiveFolders;
+  state.archiveFolders=names;
+  if(!commitSchedules(update)){state.archiveFolders=prior;return false;}
+  return true;
+}
+function arMove(ev,name){
+  const current=lswEvent(ev.id);
+  if(!current||current.deletedAt||!isArchived(current)||current.updatedAt!==ev.updatedAt){
+    notify("日程已变化","请重新选择。");return false;
+  }
+  if(!arWrite([...new Set([...arNames(),name].filter(Boolean))],()=>arAssign(current,name)))return false;
+  render();return true;
+}
+function arAssign(ev,name){
+  if(name)ev.archiveFolder=name;else delete ev.archiveFolder;
+  ev.updatedAt=Math.max(Date.now(),(ev.updatedAt||0)+1);delete ev.demo;
+}
+function arPick(id){
+  lswClose(false);
+  const ev=lswEvent(id);
+  if(!isArchived(ev)||ev.deletedAt)return;
+  const snapshot={...ev};
+  const options=arNames().filter(name=>name!==ev.archiveFolder).map(name=>[name,()=>arMove(snapshot,name)]);
+  if(ev.archiveFolder)options.push(["移到未分组",()=>arMove(snapshot,"")]);
+  options.push(["新建文件夹并移入",()=>arNameDialog("",snapshot)]);
+  localOptions("移到文件夹",ev.title,options);
+}
+function arNameDialog(old="",item=null){
+  folderEdit={old,item};gpTarget=old;
+  openGroupSheet(old?"rename":"create");
+  gpMode="archive";
+  document.querySelector('label[for="gpInput"]').textContent="文件夹名称";
+  document.getElementById("gpTitle").textContent=old?"重命名文件夹":"新建归档文件夹";
+  document.getElementById("gpHint").textContent=item?"创建后将这张卡移入，原分组和归档日期不变。":"空文件夹仅保存在本机。移入卡片后，归属随卡片同步。";
+  if(item)gpBtnOk.textContent="创建并移入";
+}
+function arSaveName(){
+  const {old,item}=folderEdit,name=document.getElementById("gpInput").value.trim(),names=arNames();
+  const fail=text=>document.getElementById("gpHint").textContent=text;
+  if(!validGroupName(name)||["全部归档","未分组"].includes(name))return fail("请填写 1 至 12 字的名称，避开系统目录。");
+  if(name===old)return closeGroupSheet();
+  if(names.includes(name))return fail("已经有同名文件夹了。");
+  if(item){if(!arMove(item,name))return;}
+  else{
+    if(old&&!names.includes(old))return fail("文件夹已变化，请重新打开。");
+    if(!arWrite(old?names.map(n=>n===old?name:n):names.concat(name),()=>{
+      if(old)for(const ev of archivedEvents())if(ev.archiveFolder===old)arAssign(ev,name);
+    }))return;
+    if(old)arFolder=name;
+    render();
+  }
+  closeGroupSheet();
+}
+function arSelect(name){
+  arFolder=name;lswClose(false);render();window.scrollTo(0,0);
+}
+function arManageFolder(){
+  const name=arFolder;
+  if(!name)return;
+  const available=archivedEvents().filter(ev=>ev.archiveFolder!==name);
+  const move=available.length?[["移入归档日程",()=>{
+    localOptions("移入「"+name+"」","选择一张归档卡片",available.map(item=>{
+      const ev={...item};
+      return [(ev.title||"未命名")+" · "+ymd(arDay(ev))+" · "+(ev.archiveFolder||"未分组"),()=>arMove(ev,name)];
+    }));
+  }]]:[];
+  localOptions(name,"归档文件夹",[...move,["重命名",()=>arNameDialog(name)],["删除文件夹",()=>ask({
+    title:"删除「"+name+"」？",msg:"卡片会回到未分组，保留归档日期和原分组。",danger:true,ok:"删除文件夹",
+    onOk(){
+      if(arWrite(arNames().filter(n=>n!==name),()=>{
+        for(const ev of archivedEvents())if(ev.archiveFolder===name)arAssign(ev,"");
+      }))arSelect(undefined);
+    }
+  }),true]]);
+}
+function arDirectory(list){
+  const names=arNames(),inside=arFolder!==undefined&&names.length>0;
+  if(!inside)arFolder=undefined;
+  document.getElementById("arBack").hidden=!inside;
+  document.getElementById("arManage").hidden=!arFolder;
+  document.getElementById("arNewFolder").hidden=inside;
+  document.querySelector("#arHead .g-name").textContent=inside?(arFolder===null?"全部归档":arFolder||"未分组"):"归档区";
+  if(inside)return arFolder===null?list:list.filter(e=>(e.archiveFolder||"")===arFolder);
+  if(!names.length)return list;
+  const grid=aiEl("div","ar-directory"),counts=new Map();
+  for(const x of list)counts.set(x.archiveFolder||"",(counts.get(x.archiveFolder||"")||0)+1);
+  for(const name of [null,"",...names]){
+    const label=name===null?"全部归档":name||"未分组";
+    const row=aiButton("","ar-folder",()=>arSelect(name));
+    if(name!==null)row.dataset.folder=name;
+    row.innerHTML=folderIcon;
+    row.append(aiEl("span","",label),aiEl("small","",(name===null?list.length:counts.get(name)||0)+"  ›"));
+    grid.append(row);
+  }
+  board.append(grid,aiEl("p","shelf-hint","打开文件夹后按归档月份查看。电脑右键或手机右滑卡片可移动。"));
+  return null;
+}
+document.getElementById("arNewFolder").onclick=()=>arNameDialog();
+document.getElementById("arManage").onclick=arManageFolder;
+document.getElementById("arBack").onclick=()=>arSelect(undefined);
 function arDay(ev){ return midnight(new Date(ev.archivedAt)); }
 function archivedEvents(){
   return liveEvents().filter(isArchived).sort(function(a, b){       /* 刚放进来的在最上面 */
@@ -3197,6 +3359,7 @@ function arRestore(id,failed){
     var g = (ev.group || "").trim();
     if(!isPinned(ev)) ev.order = joinOrder(ev, g);   /* 回原分组眼下的位置，不把分组拽走（同取消置顶） */
     delete ev.archivedAt;
+    delete ev.archiveFolder;
     ev.updatedAt = now;
     if(g){
       gsSafe(function(){ gsEnsure(g, now); });       /* 原分组删掉了的话，回来时把它建回来 */
@@ -3234,6 +3397,7 @@ function arDetail(ev){
    从那两个界面直接点过来时替换那一格，返回时回主页 */
 function enterAr(){
   if(arView) return;
+  arFolder=undefined;
   var st = null; try{ st = history.state; }catch(e){}
   if((odView && st && st.od) || (scView && st && st.sc) || (fvView && st && st.fv)){
     arScrollY = odView ? odScrollY : fvView ? fvScrollY : scScrollY;
@@ -3274,14 +3438,16 @@ function arSection(title, color, items, make, isCard){
   return sec;
 }
 function renderArchive(isCard){
-  var list = archivedEvents();
-  document.getElementById("arCount").textContent = list.length;
+  const list=arDirectory(archivedEvents());
+  document.getElementById("arCount").textContent = list?list.length:archivedEvents().length;
+  if(!list)return;
   var make = function(ev){ var t = arDay(ev); return isCard ? cardEl(ev, t) : rowEl(ev, t); };
   if(!list.length){
     var e = document.createElement("div");
     e.className = "empty";
     e.innerHTML = '<div class="big">🗄</div><p>归档区还是空的</p>' +
       '<p style="color:var(--text-3);font-size:13px">在主页左滑一张卡片，点「归档」放进来。<br>放进来的日程，时间会停在那一刻。</p>';
+    if(arFolder!==undefined)e.textContent=arFolder?"这里还没有归档日程。点「管理」可移入卡片。":"这里还没有归档日程。";
     board.appendChild(e);
     return;
   }
@@ -4845,7 +5011,7 @@ document.getElementById("mExport").addEventListener("click", function(){
     return gs.items.filter(function(r){ return !r.deletedAt; })
                    .map(function(r){ return {name:r.name, order:r.order, color:r.color}; });
   }, []);
-  var data = JSON.stringify({app:"schedule-cards", version:1, events:liveEvents(), groups:groups}, null, 2);
+  var data = JSON.stringify({app:"schedule-cards", version:1, events:liveEvents(), groups:groups, archiveFolders:arNames()}, null, 2);
   var blob = new Blob([data], {type:"application/json"});
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -4891,7 +5057,8 @@ fileInput.addEventListener("change", function(){
           excl: x.excl === true,
           color: /^#[0-9a-fA-F]{6}$/.test(x.color || "") ? x.color : COLORS[0],
           createdAt: (typeof x.createdAt === "number" && x.createdAt > 0) ? x.createdAt : undefined,
-          note: cleanNote(x.note) || undefined,      /* undefined 的字段 JSON 里不出现，和没写备注一样 */
+          note: cleanNote(x.note) || undefined,
+          archiveFolder: isArchived(x)&&typeof x.archiveFolder==="string"&&validGroupName(x.archiveFolder)?x.archiveFolder.trim():undefined,      /* undefined 的字段 JSON 里不出现，和没写备注一样 */
           archivedAt: (typeof x.archivedAt === "number" && x.archivedAt > 0 && x.archivedAt <= tImp) ? x.archivedAt : undefined,
           updatedAt: tImp
         });
@@ -4905,6 +5072,7 @@ fileInput.addEventListener("change", function(){
         if(!keepIds[x.id] && !x.deletedAt){ x.deletedAt = tnow; x.updatedAt = tnow; clean.push(x); }
       });
       state.events = clean;
+      if(Array.isArray(d?.archiveFolders))state.archiveFolders=[...new Set(d.archiveFolders.filter(n=>typeof n==="string"&&validGroupName(n)).map(n=>n.trim()))];
       /* 分组名册同样是"用备份替换"：备份里有的（它记的空分组 + 日程用到的名字）留下或恢复，其余的删掉。
          老备份没有 groups 字段，那就只留日程用到的那些 */
       gsSafe(function(){
@@ -5261,7 +5429,7 @@ document.addEventListener("contextmenu", function(e){
   e.preventDefault();
   cmOpen(ev);
 });
-function cmOpen(ev, short=false){
+function cmOpen(ev, short=false, custom=null){
   if(lswOpen) lswClose(false);
   var id = ev.id;
   cmId = id;
@@ -5278,10 +5446,11 @@ function cmOpen(ev, short=false){
     sub.textContent = isArchived(ev) ? "已归档" : isPinned(ev) ? "已置顶" : g ? "在「" + g + "」分组里" : "";
     sub.hidden = !sub.textContent;
     items = isArchived(ev)
-      ? [["移回主页", LSW_ICO_OUT, arRestore, "restore"]]                                  /* 归档区：同左滑，没有置顶 */
+      ? [["移回主页", LSW_ICO_OUT, arRestore, "restore"],["移到文件夹",folderIcon,arPick,"folder"]]                                  /* 归档区：同左滑，没有置顶 */
       : [[isPinned(ev) ? "取消置顶" : "置顶", LSW_ICO_PIN, lswTogglePin, "pin"], ["归档", LSW_ICO_ARC, arArchive, "arc"]];
     items.push(["删除", LSW_ICO_DEL, cfOpen, "del", true]);                                /* 照旧弹正中的确认框 */
   }
+  if(custom)items=custom.map(a=>[a.label,a.icon,a.onClick,a.key,a.key==="del"]);
   var box = document.getElementById("cmOpts");
   box.innerHTML = "";
   document.getElementById("cmSheet").classList.toggle("sc-menu",short);
@@ -5336,6 +5505,7 @@ gpBtnCancel.textContent = "取消";
 
 function openGroupSheet(mode){
   gpMode = mode;
+  document.querySelector('label[for="gpInput"]').textContent="分组名称";
   var n = groupMemberCount(gpTarget);
   var row1 = document.getElementById("gpRow1");
   var row2 = document.getElementById("gpRow2");
@@ -5383,7 +5553,7 @@ function openGroupSheet(mode){
 }
 function closeGroupSheet(){
   gpMask.hidden = true;
-  document.body.style.overflow = "";
+  document.body.style.overflow = srOpen?"hidden":"";
 }
 /* 主页新建分组（右上角 ⋯ →「＋ 新建分组」）：只在名册里登记一个空分组，日程数据不动。
    和「删空的分组留着」是同一套：排在最后、下面一行「＋ 添加日程」，跟着名册同步（space=groups） */
@@ -5417,7 +5587,7 @@ function createGroup(now){
 /* 键盘上按回车＝点「创建 / 保存」。中文输入法选词时的回车不算（isComposing / 229） */
 document.getElementById("gpInput").addEventListener("keydown", function(e){
   if(e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
-  if(gpMode !== "create" && gpMode !== "rename" && gpMode !== "createMove") return;
+  if(gpMode !== "archive" && gpMode !== "create" && gpMode !== "rename" && gpMode !== "createMove") return;
   e.preventDefault();
   gpBtnOk.click();
 });
@@ -5430,6 +5600,7 @@ gpBtnCancel.addEventListener("click", closeGroupSheet);
 gpMask.addEventListener("click", function(e){ if(e.target === gpMask) closeGroupSheet(); });
 
 gpBtnOk.addEventListener("click", function(){
+  if(gpMode==="archive"){arSaveName();return;}
   var now = Date.now();
   if(gpMode === "create"){ createGroup(now); return; }
   if(gpMode === "createMove"){ selCreateMove(now); return; }
@@ -6158,6 +6329,7 @@ function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ �
   /* 本次打开是独立的编辑，上一轮下滑产生的点击拦截到此结束。 */
   if(sdEatIn === mask){ sdEatIn = null; sdEatUntil = 0; }
   aiFormOnSave = null;
+  aiEditSource=null;
   editingId = id || null;
   var ev = null;
   if(id){
@@ -6185,7 +6357,7 @@ function openForm(id, presetGroup){     /* presetGroup：从空分组的「＋ �
   setColor(ev ? ev.color : COLORS[0]);
   fDelete.hidden = !ev;
   setPinState(!!(ev && ev.pinned));
-  document.getElementById("fPinField").hidden = !!formFreeze;   /* 归档的不能置顶（同右滑） */
+  document.getElementById("fPinField").hidden = !!formFreeze;   /* 归档的不能置顶，右滑用于移动文件夹 */
   setExcl(exclState);
   fNote.value = ev && typeof ev.note === "string" ? ev.note : "";
   mask.hidden = false;
@@ -6222,6 +6394,7 @@ function focusNewTitle(){
   try{ fTitle.focus(opt); }catch(e){}
 }
 function closeForm(){
+  aiEditSource=null;
   stopCountdown();
   formFreeze = 0;
   aiFormOnSave = null;
@@ -6290,6 +6463,8 @@ function updateSchedule(ev, fields, now){
 }
 form.addEventListener("submit", function(e){
   e.preventDefault();
+  const origin=aiEditSource;
+  if(origin&&!aiCardCurrent(origin))return;
   var title = fTitle.value.replace(/\n+/g, " ").trim() || "未命名";
   var date = fDate.value;
   if(!parseYMD(date)){ notify("请选择一个有效日期"); return; }
@@ -6322,6 +6497,7 @@ form.addEventListener("submit", function(e){
   var afterSave = aiFormOnSave;
   closeForm(); render();
   if(afterSave && created) afterSave(created);
+  if(origin)aiAfterCard(origin);
 });
 
 fDelete.addEventListener("click", function(){
@@ -7338,6 +7514,16 @@ function pressSpring(a, b, cfg){
 }
 function pressAnim(el, prop, a, b, cfg){
   var sp = pressSpring(a, b, cfg);
+  // Preserve the spring, scaling its whole outward excursion to the space around the control.
+  if(prop==="scale" && b>1 && el.closest("#aiTurns")){
+    const bounds=srList.getBoundingClientRect(),r=el.getBoundingClientRect();
+    const room=Math.max(0,Math.min(r.left-bounds.left,bounds.left+srList.clientWidth-r.right));
+    const peak=Math.max(...sp.vals)-1;
+    if(peak>0&&r.width){
+      const fraction=Math.min(1,2*room/(r.width*peak));
+      sp.vals=sp.vals.map(v=>1+(v-1)*fraction);
+    }
+  }
   return el.animate(sp.vals.map(function(v, i){ var k = {offset: i / (sp.vals.length - 1)}; k[prop] = String(v); return k; }),
                     {duration: sp.ms, easing: "linear", fill: "forwards"});
 }
@@ -7487,7 +7673,7 @@ document.addEventListener("click", function(e){
 /* side：-1＝往左滑，按钮垫在右边；+1＝往右滑，按钮垫在左边。
    2026-10-17 用户从四套对比图里选「乙 分两边」（照 iPhone 邮件：往右滑露出前面的操作、往左滑露出后面的）：
    原来三个按钮都在右边，往左推 254px，卡片只剩 132px、标题被推出屏幕（用户真机截图）。
-   现在：往右滑 →「置顶」；往左滑 →「归档 / 删除」（归档区里是「移回主页 / 删除」，没有往右滑）。
+   现在：往右滑 →「置顶」；往左滑 →「归档 / 删除」（归档区左滑「移回主页 / 删除」，右滑移动到文件夹）。
    返回 null＝这一侧没有操作 */
 function lswMount(el, side){
   var host = el.parentElement;
@@ -7505,8 +7691,8 @@ function lswMount(el, side){
     acts.appendChild(b);
   }
   if(side > 0){
-    if(isArchived(ev)) return null;                    /* 归档的不能置顶，它不在主页上 */
-    btn("lsw-pin", "pin", LSW_ICO_PIN, isPinned(ev) ? "取消置顶" : "置顶", lswTogglePin);
+    if(isArchived(ev)) btn("lsw-arc","folder",folderIcon,"移动",arPick);
+    else btn("lsw-pin", "pin", LSW_ICO_PIN, isPinned(ev) ? "取消置顶" : "置顶", lswTogglePin);
   }else{
     if(isArchived(ev)) btn("lsw-pin", "out", LSW_ICO_OUT, "移回主页", arRestore);
     else btn("lsw-arc", "arc", LSW_ICO_ARC, "归档", arArchive);
@@ -7587,6 +7773,7 @@ function cfOpen(id){
   var ev = lswEvent(id);
   if(!ev) return;
   cfTarget = id;
+  aiDeleteSource=aiEditSource;
   document.getElementById("cfTitle").textContent = "删除「" + (ev.title || "未命名") + "」？";
   document.getElementById("cfHint").textContent = delHint();
   cfMask.hidden = false;
@@ -7594,20 +7781,19 @@ function cfOpen(id){
 }
 function cfClose(){
   cfMask.hidden = true;
-  if(mask.hidden) document.body.style.overflow = "";   /* 从编辑弹窗里点的删除：取消后编辑弹窗还开着，背景继续锁住 */
+  aiDeleteSource=null;
+  if(mask.hidden)document.body.style.overflow=srOpen?"hidden":"";
   cfTarget = null;
   lswClose(true);                     /* 取消了就把卡片收回去 */
 }
 document.getElementById("cfCancel").addEventListener("click", cfClose);
 cfMask.addEventListener("click", function(e){ if(e.target === cfMask) cfClose(); });
 document.getElementById("cfOk").addEventListener("click", function(){
-  var id = cfTarget;
-  cfMask.hidden = true;
-  document.body.style.overflow = "";
-  cfTarget = null;
-  if(!id) return;
-  if(!mask.hidden) closeForm();
-  deleteSchedule(id);
+  const id=cfTarget,origin=aiDeleteSource;
+  cfClose();
+  if(!id||origin&&!aiCardCurrent(origin))return;
+  if(!mask.hidden)closeForm();
+  if(deleteSchedule(id)!==false&&origin)aiAfterCard(origin);
 });
 function deleteSchedule(id,failed){
   const ev = lswEvent(id);
@@ -7741,7 +7927,7 @@ function formSnap(){
 var SHEETS = [
   {mask: gpMask,   sheet: document.getElementById("gpSheet"),   close: closeGroupSheet,
    dirty: function(){ var v = document.getElementById("gpInput").value.trim();
-     return gpMode === "rename" ? v !== gpTarget : (gpMode === "create" || gpMode === "createMove") ? v !== "" : false; }},
+     return gpMode === "rename" || gpMode === "archive" ? v !== gpTarget : (gpMode === "create" || gpMode === "createMove") ? v !== "" : false; }},
   {mask: syncMask, sheet: document.getElementById("syncSheet"), close: closeSyncSheet},
   {mask: mask,     sheet: form, close: closeForm, saveName: "日程",
    dirty: function(){ return formSnap() !== formOrig; }},
@@ -8152,7 +8338,7 @@ function scSyncErr(msg){
 }
 var SC_KEY = "schedule-cards-short-v1";
 var SC_WAKE_KEY = "schedule-cards-short-wake";
-var sc = { items: [] };
+var sc = { items: [],templates:[] };
 var scView = false;           /* 是否处于短期倒计时界面 */
 var scScrollY = 0;
 var scShowDone = false;       /* 「已结束」是否展开 */
@@ -8163,6 +8349,7 @@ function scLoad(){
   try{
     var d = JSON.parse(localStorage.getItem(SC_KEY) || "null");
     if(d && Array.isArray(d.items)) sc.items = d.items.filter(function(x){ return x && x.id && typeof x.target === "number"; });
+    if(Array.isArray(d?.templates))sc.templates=d.templates.filter(x=>x&&typeof x.id==="string"&&typeof x.title==="string"&&(validTime(x.at)||!x.at&&Number.isInteger(x.minutes)&&x.minutes>0&&x.minutes<=5999));
   }catch(e){ sc.items = []; }
 }
 function scSave(){
@@ -8454,6 +8641,7 @@ function scRender(){
   var btn = document.getElementById("scBtn");
   btn.setAttribute("aria-pressed", scView ? "true" : "false");
   if(!scView){ scKey = ""; return; }
+  scDrawTemplates();
 
   if(scSwipe) scSwipe.forget();          /* 整块重建，之前滑开的那张已经不在了 */
   var live = scLive();
@@ -8750,6 +8938,7 @@ function scPaintForm(){
     pv.classList.remove("bad");pv.textContent="填写时长或选择上方的快捷时间";return;
   }
   if(!t){ pv.textContent = inMode ? "填一下几小时几分钟" : "选一个时刻"; return; }
+  if(scTemplate){pv.textContent=inMode?"每次启动都从完整时长开始":"每次启动都计时到下一个 "+scAt.value;return;}
   pv.innerHTML = "将在 <b></b> 到点，还有 <b></b>";
   var bs = pv.querySelectorAll("b");
   bs[0].textContent = scWhen(t);
@@ -8764,7 +8953,73 @@ function scResetTimeFields(){
   d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
   scAt.value = pad(d.getHours()) + ":" + pad(d.getMinutes());
 }
+let scTemplate=null;
+function scTemplateForm(item=null){
+  scOpenAdd();
+  scTemplate=item||{};
+  document.getElementById("scSheetTitle").textContent=item?"编辑模板":"新建倒计时模板";
+  document.getElementById("scStart").textContent="保存模板";
+  if(item){
+    scTitle.value=item.title;scNote.value=item.note||"";scSetColor(item.color);
+    if(item.at){document.getElementById("scKindAt").checked=true;scAt.value=item.at;}
+    else{
+      document.getElementById("scH").value=Math.floor(item.minutes/60)||"";
+      document.getElementById("scM").value=item.minutes%60||"";
+    }
+  }
+  scPaintForm();scOrig=scFormSnap();
+}
+function scTemplatesSave(list){
+  const old=sc.templates;sc.templates=list;
+  if(scSave())return true;
+  sc.templates=old;return false;
+}
+function scSaveTemplate(warn){
+  const at=scKind()==="at"?scAt.value:"";
+  const minutes=at?0:scMin==="custom"?Number(document.getElementById("scH").value)*60+Number(document.getElementById("scM").value):scMin;
+  if(scKind()==="at"?!validTime(at):!Number.isInteger(minutes)||minutes<=0||minutes>5999)return warn("请填写有效时间。");
+  const name=scTitle.value.trim()||(at?at+" 到点":scDur(minutes*60000));
+  const item={id:scTemplate.id||uid(),title:name,color:scPickedColor(),note:cleanNote(scNote.value),at,minutes};
+  if(sc.templates.some(t=>t.id!==item.id&&t.title===item.title&&t.at===at&&t.minutes===minutes))return warn("已有同名同时间的模板。");
+  const next=scTemplate.id?sc.templates.map(t=>t===scTemplate?item:t):[...sc.templates,item];
+  if(!next.includes(item))return warn("模板已变化，请重新打开。");
+  if(!scTemplatesSave(next))return warn("模板保存失败，请检查本机存储空间。");
+  scCloseAdd();scRender();
+}
+function scLaunch(item){
+  if(!sc.templates.includes(item)||scDraft||!scView)return;
+  const now=Date.now();
+  let target;
+  if(item.at){
+    const d=new Date(now),[hour,minute]=item.at.split(":").map(Number);
+    d.setHours(hour,minute,0,0);if(+d<=now)d.setDate(d.getDate()+1);target=+d;
+  }else target=now+item.minutes*60000;
+  const timer={id:uid(),title:item.title,startAt:now,target,color:item.color,createdAt:now,updatedAt:now};
+  if(item.note)timer.note=item.note;
+  scReplace([...sc.items,timer]);
+}
+function scDrawTemplates(){
+  const box=document.getElementById("scTemplates");box.replaceChildren();
+  for(const item of sc.templates){
+    const row=aiEl("div","sc-template");
+    const start=aiButton("","sc-launch",()=>scLaunch(item));
+    start.style.setProperty("--tint",item.color);
+    start.append(aiEl("strong","",item.title),aiEl("small","",item.at?"到 "+item.at:scDur(item.minutes*60000)));
+    const more=aiButton("•••","sc-template-more",()=>localOptions(item.title,"倒计时模板 · 仅本机",[
+      ["编辑模板",()=>scTemplateForm(item)],
+      ["删除模板",()=>ask({title:"删除「"+item.title+"」模板？",msg:"已经启动的倒计时不受影响。",danger:true,ok:"删除模板",onOk(){
+        if(scTemplatesSave(sc.templates.filter(t=>t!==item)))scRender();
+        else notify("模板未删除","请检查本机存储空间。");
+      }}),true]
+    ]));
+    more.setAttribute("aria-label","管理模板 "+item.title);
+    start.setAttribute("aria-label","启动 "+item.title+" "+start.lastChild.textContent);
+    row.append(start,more);box.append(row);
+  }
+}
+document.getElementById("scNewTemplate").onclick=()=>scTemplateForm();
 function scOpenAdd(){
+  scTemplate=null;
   scEditId = null; scTimeTouched = true;
   document.getElementById("scSheetTitle").textContent = "新的倒计时";
   document.getElementById("scStart").textContent = "开始倒计时";
@@ -8781,6 +9036,7 @@ function scOpenAdd(){
   scTitle.focus();       /* 必须在 click 里同步调用，iOS 才会弹键盘（移动端配方 §2） */
 }
 function scOpenEdit(id){
+  scTemplate=null;
   var x = scFind(id);
   if(!x) return;
   if(scSwipe) scSwipe.close(false);
@@ -8818,6 +9074,7 @@ function scOpenEdit(id){
 }
 function scCloseAdd(){
   scMask.hidden = true; scEditId = null;
+  scTemplate=null;
   document.body.style.overflow = "";
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -8874,6 +9131,7 @@ scSheet.addEventListener("submit", function(e){
   e.preventDefault();
   var now = Date.now(), x = scEditId && scFind(scEditId);
   function warn(message){scError.textContent=message;scError.hidden=false;scError.scrollIntoView({block:"nearest"});}
+  if(scTemplate){scSaveTemplate(warn);return;}
   if(scEditId&&(!x||x.deletedAt||x.updatedAt!==scEditingVersion)){
     warn("倒计时已被修改或删除。请先复制备注，再重新打开。");return;
   }
@@ -8966,6 +9224,7 @@ function SwipeActions(o){
       var b = document.createElement("button");
       b.type = "button"; b.className = "lsw-btn " + (a.cls || "");
       b.innerHTML = (a.icon || "") + '<span class="lsw-txt"></span>';
+      if(a.key)b.dataset.act=a.key;
       b.querySelector(".lsw-txt").textContent = a.label;
       b.addEventListener("click", function(){ eatUntil=0; a.onClick(el); });
       acts.appendChild(b);
@@ -9214,7 +9473,7 @@ document.getElementById("srBtn").addEventListener("click", srOpenLayer);
 var srGuardY = 0, srGuardY0 = 0;
 document.addEventListener("touchstart", function(e){ if(e.touches[0]){ srGuardY = srGuardY0 = e.touches[0].clientY; } }, {capture:true, passive:true});
 document.addEventListener("touchmove", function(e){
-  if(!srOpen || !mask.hidden || !askMask.hidden || !dpMask.hidden) return;    /* 盖着编辑弹窗等：交给它们自己 */
+  if(!srOpen || !mask.hidden || !askMask.hidden || !dpMask.hidden || !cmMask.hidden || !cfMask.hidden) return;    /* 盖着编辑弹窗等：交给它们自己 */
   var t = e.touches[0]; if(!t) return;
   if(Math.abs(t.clientY - srGuardY0) > 8 && document.activeElement === srInput) srInput.blur();
   var n = document.elementFromPoint(t.clientX, t.clientY);
@@ -9506,6 +9765,7 @@ function srJumpEv(id, archived){
     if(opened !== srOpenCount) return;
     var ev = lswEvent(id);
     if(!ev) return;
+    if(isArchived(ev)&&arView){arFolder=ev.archiveFolder||"";render();}
     var g = (ev.group || "").trim();
     if(!archived && g && !isPinned(ev) && !isExpanded(g) && groupCount(g) > 1){ state.expanded.push(g); save(); render(); }
     /* 让展开分组／切页后的布局和滚动位置先落定。 */
@@ -10522,6 +10782,7 @@ function aiProgress(text){
   aiFollowScroll(follow);
 }
 function aiStartTurn(source){
+  aiSwipe.close(false);
   const old = aiTurn;
   if(old) old.widgets.querySelectorAll("button:not(.ai-history-view), input, textarea, select").forEach(el=>{ el.disabled = true; });
   if(old?.outcome==="draft" && old.drafts?.length){
@@ -10589,6 +10850,7 @@ function assistantDraft(title, date, source) {
   return {title,date,source,group:"",time:"",mode:"auto",warnings:date ? [] : ["请选择日期"]};
 }
 function assistantBlock(summary, outcome = "action", count, resultContext){
+  aiSwipe.close(false);
   aiTurn.widgets.replaceChildren();
   aiStatus.textContent="";
   aiPublish(summary,outcome,resultContext);
@@ -10600,6 +10862,74 @@ function assistantBlock(summary, outcome = "action", count, resultContext){
 function assistantAction(box, label, action) {
   box.append(aiButton(label,"btn",action));
 }
+let aiEditSource=null,aiDeleteSource=null;
+function aiCardCurrent(ref){
+  const live=lswEvent(ref.id);
+  if(!live||live.deletedAt||live.updatedAt!==ref.version||isArchived(live)!==ref.archived){
+    notify("日程已变化","请重新查询后再操作。");return null;
+  }
+  return live;
+}
+function aiAfterCard(ref){
+  const turn=aiTurn;
+  if(!turn||!srAssistant)return;
+  const top=srList.scrollTop;
+  for(const row of aiTurns.querySelectorAll("[data-ai-card]")){
+    if(row.dataset.aiCard!==ref.id)continue;
+    const current=lswEvent(ref.id);
+    if(!current||current.deletedAt){row.remove();continue;}
+    const next=srEventRow(current,isArchived(current),today(),[],false,null,!!current.time);
+    next.classList.add("ai-history-view");
+    aiEnableCard(next,current);row.replaceWith(next);
+  }
+  const plan=turn.resultContext?.matchPlan;
+  if(turn.studio&&turn.outcome==="cards")viewReload(turn.studio);
+  else if(plan&&["cards","agenda","busy"].includes(turn.outcome)){
+    aiQueryCards(plan,false,plan);
+  }else{
+    turn.status.textContent="日程已更新，之前的回答是操作前的结果。";
+  }
+  srList.scrollTop=top;
+}
+function aiCardActions(row,side=0){
+  const ref=row.aiRecord;
+  if(!ref||aiPending||!srAssistant||!row.isConnected)return [];
+  const entries=[];
+  const add=(key,label,icon,cls,run)=>entries.push({key,label,icon,cls,onClick(){
+    aiSwipe.close(false);
+    if(aiPending||!srAssistant||!row.isConnected)return;
+    const ev=aiCardCurrent(ref);
+    if(ev)run(ev);
+  }});
+  const change=fn=>{if(fn(ref.id)!==false)aiAfterCard(ref);};
+  if(side<=0){
+    add("edit","编辑",editIcon,"lsw-arc",ev=>{openForm(ev.id);aiEditSource=ref;});
+    if(!ref.archived)add("pin",ref.pinned?"取消置顶":"置顶",LSW_ICO_PIN,"lsw-pin",()=>change(lswTogglePin));
+  }
+  if(side>=0){
+    if(ref.archived)add("restore","移回主页",LSW_ICO_OUT,"lsw-pin",()=>change(arRestore));
+    else add("arc","归档",LSW_ICO_ARC,"lsw-arc",()=>change(arArchive));
+    add("del","删除",LSW_ICO_DEL,"lsw-del",ev=>{cfOpen(ev.id);aiDeleteSource=ref;});
+  }
+  return entries;
+}
+function aiEnableCard(row,ev){
+  row.dataset.aiCard=ev.id;
+  row.aiRecord={id:ev.id,version:ev.updatedAt,archived:isArchived(ev),pinned:isPinned(ev)};
+}
+const aiSwipe=SwipeActions({
+  root:aiTurns,item:"[data-ai-card]",blocked:()=>!srAssistant||!!aiPending||!mask.hidden||!askMask.hidden||!cfMask.hidden||!cmMask.hidden,
+  onLock:()=>pressEnd(true),actions:aiCardActions
+});
+srList.addEventListener("scroll",()=>{if(!aiSwipe.active())aiSwipe.close(true);},{passive:true});
+aiTurns.addEventListener("contextmenu",e=>{
+  const row=e.target.closest("[data-ai-card]");
+  if(!row||!srAssistant||!cmMask.hidden||!mask.hidden||!cfMask.hidden||!askMask.hidden)return;
+  e.preventDefault();e.stopPropagation();aiSwipe.close(false);
+  if(aiPending)return;
+  const ev=aiCardCurrent(row.aiRecord);
+  if(ev)cmOpen(ev,false,aiCardActions(row));
+});
 function assistantShowCards(parent, events, words, onPick, showTime, {heading = "", remember = false} = {}) {
   const base = today();
   const turn = aiTurn;
@@ -10615,6 +10945,7 @@ function assistantShowCards(parent, events, words, onPick, showTime, {heading = 
         try{ activate(current); }catch(error){ turn.status.textContent = error.message; }
       } : null, !!(showTime && (ev.time || onPick)),onPick&&events.some(other=>other!==ev&&other.title===ev.title&&other.date===ev.date&&other.group===ev.group&&other.time===ev.time));
     if(!onPick) row.classList.add("ai-history-view");
+    if(!onPick)aiEnableCard(row,ev);
     return row;
   }), parent);
 }
@@ -11128,6 +11459,7 @@ function aiBusy(on){
   aiPanel.setAttribute("aria-busy", String(on));
 }
 function aiClose(){
+  aiSwipe.close(false);
   if(aiTurn?.consentPrompt) aiPending?.abort();
   if(srMask.contains(document.activeElement)) document.activeElement.blur();
   openScheduleGroup?.close();
@@ -11394,7 +11726,7 @@ function viewDefault(plan){
   return [["total","next"],[span&&span[0].slice(0,7)===span[1].slice(0,7)?"bars.day":"bars.month"],["list"]];
 }
 function viewState(rows,plan,old){
-  return {rows,plan,facets:{...old?.facets},month:old?.month,undo:old?.undo?.slice()||[],
+  return {rows,plan,prices:new Map(Array.from(old?.prices||[],([k,x])=>[k,{...x}])),goal:old?.goal,facets:{...old?.facets},month:old?.month,undo:old?.undo?.slice()||[],
     selected:new Set(old?.selected),opened:!!old?.opened,offsets:{...old?.offsets},form:old?.form||{}};
 }
 function viewChange(v,rows,undo=false){
@@ -11518,6 +11850,16 @@ function viewDraw(v,events){
     meta(el,(week&&open.length?open.join("、")+" 无匹配记录。":"")+"仅统计查询范围内的日程，未记录不代表一定有空。");
   }
   function chart(el,id,kind,axis){
+    if((id==="compare"||id==="bars.month")&&(v.goal||v.rows.flat().includes("budget"))){
+      meta(el,"此图按到期数量统计，金额需另行试算。");
+      if(!v.rows.flat().includes("budget")){
+        el.append(button("试算续费金额",()=>{
+          if(!viewChange(v,V.edit(v.rows,[["after","budget",id]]))){turn.status.textContent="请先移除一个组件再试算。";return;}
+          repaint();
+          turn.widgets.querySelector('[data-part="budget"]')?.scrollIntoView({block:"nearest"});
+        }));
+      }
+    }
     const pool=V.filter(all,v.facets,axis);
     const bins=V.buckets(pool,axis,plan.dates);
     if(!bins.length){meta(el,"没有可统计的记录");return;}
@@ -11574,6 +11916,51 @@ function viewDraw(v,events){
     }
     meta(el,"点选可筛选，再点取消"+(v.facets[axis]?" · 图中保留本维度全部选项":""));
   }
+  function budget(el){
+    meta(el,"按每张卡的日期计一次，单位为元。只试算，不取消订阅。金额不保存。");
+    if(!chosen.length){meta(el,"当前没有可试算的日程。");return;}
+    const report=aiEl("div","iv-report"),items=chosen.map(i=>({id:i.ev.id,day:i.day}));
+    report.setAttribute("aria-live","polite");el.append(report);
+    const money=n=>"¥"+(n/100).toFixed(2);
+    function update(){
+      report.replaceChildren();
+      let stat;
+      try{stat=V.scenario(items,v.prices);}catch{meta(report,"金额或记录异常，暂时无法合计。");return;}
+      if(stat.invalid)meta(report,"请填写有效金额，整数最多 8 位，小数最多 2 位。");
+      if(stat.missing)meta(report,"还有 "+stat.missing+" 项未填金额，填齐后比较。");
+      if(!stat.ready)return;
+      if(stat.rows.length>1)metric(report,stat.leaders.map(k=>viewLabel("month",k)).join("、")+(stat.leaders.length>1?" 并列最高":" 支出最高"));
+      metric(report,"可节省 "+money(stat.skip));
+      for(const row of stat.rows){
+        const line=aiEl("div","iv-nav");
+        line.append(aiEl("span","",viewLabel("month",row.month)),aiEl("strong","",(row.saved?money(row.sum)+" → ":"")+money(row.sum-row.saved)));
+        report.append(line);
+      }
+    }
+    for(const {ev,day} of chosen){
+      let entry=v.prices.get(ev.id);
+      if(!entry||entry.day!==day||entry.title!==ev.title){
+        entry={value:"",skip:false,title:ev.title,day};v.prices.set(ev.id,entry);
+      }
+      const row=aiEl("div","iv-price"),name=aiEl("div","",ev.title);
+      name.append(aiEl("small","ai-meta",day));
+      const field=aiEl("input"),skip=aiEl("input"),label=aiEl("label");
+      field.inputMode="decimal";field.placeholder="金额";field.value=entry.value;
+      field.setAttribute("aria-label",ev.title+" "+day+" 金额（元）");
+      field.autocomplete="off";skip.type="checkbox";skip.checked=entry.skip;
+      skip.setAttribute("aria-label",ev.title+" "+day+" 试算不续费");
+      label.append(skip,"不续");
+      const change=()=>{
+        entry.value=field.value;entry.skip=skip.checked;
+        field.setAttribute("aria-invalid",String(Number.isNaN(V.cents(entry.value))));
+        update();
+      };
+      field.setAttribute("aria-invalid",String(Number.isNaN(V.cents(field.value))));
+      field.oninput=skip.onchange=change;
+      row.append(name,field,label);el.append(row);
+    }
+    update();
+  }
   function component(id){
     const el=aiEl("section","iv-part");
     el.dataset.part=id;
@@ -11591,7 +11978,8 @@ function viewDraw(v,events){
     }
     el.append(aiEl("b","iv-title",V.names[id]));
     const future=chosen.filter(i=>i.day>=ymd(today())).sort((a,b)=>a.day.localeCompare(b.day)||a.time.localeCompare(b.time));
-    if(id==="total")metric(el,cards.length+" 项");
+    if(id==="budget")budget(el);
+    else if(id==="total")metric(el,cards.length+" 项");
     else if(id==="next"){
       const first=future[0];
       if(!first)meta(el,"没有今天及以后的日程");
@@ -11724,7 +12112,7 @@ function viewToolbar(root,v,button,repaint){
   }
   const name=aiEl("input");name.placeholder="常用工具名称";name.maxLength=48;name.setAttribute("aria-label",name.placeholder);
   name.value=v.form.name||"";name.oninput=()=>v.form.name=name.value;
-  panel.append(aiEl("div","ai-meta","仅本机保存查询条件和布局。重新打开会查询最新日程，不保存当前点选、草稿和勾选。"),name,
+  panel.append(aiEl("div","ai-meta","仅本机保存查询条件和布局。重新打开会查询最新日程，不保存金额、当前点选、草稿和勾选。"),name,
     button("保存到常用工具",()=>{
       const recipe=viewRecipe(v);
       if(!recipe){aiTurn.status.textContent="当前结果依赖特定卡片或历史记录，请先独立查询再收藏。";return;}
@@ -11993,6 +12381,7 @@ function aiQueryCards(plan, filter, matchPlan){
     const prior=aiTurn.studio||((matchPlan?.tool==="refine"&&matchPlan.parents?.[0]===aiFrames.at(-1)?.number)?aiTurn.previousView:null);
     const criteria=matchPlan||plan;
     const next=viewState(aiTurn.layout||prior.rows,criteria,prior);
+    if(aiTurn.goal)next.goal=aiTurn.goal;
     if(prior&&aiTurn.layout&&JSON.stringify(aiTurn.layout)!==JSON.stringify(prior.rows))next.undo=[...next.undo.slice(-11),prior.rows];
     aiTurn.layout=null;
     if(prior&&criteria!==prior.plan&&(!criteria.ids||criteria.dates!==prior.plan.dates)&&
@@ -12144,6 +12533,20 @@ async function aiExecuteRead(read,source,base,controller){
     Object.assign(plan,{dates:pair.dates,windowText:pair.word,duration:null,input:source});
     plan.summary=ScheduleAI.querySummary(plan);
   }
+  const task=V?.goal?.(source,read);
+  if(task&&!filter&&!plan.answer){
+    plan.presentation="list";
+    let layout=aiTurn.layout||[["compare"],["list"]];
+    const keys=layout.flat();
+    if(!keys.includes("compare")&&!keys.includes("bars.month"))layout=[["compare"],...layout];
+    if(task==="budget"&&!keys.includes("budget")){
+      const i=layout.findIndex(row=>row.includes("compare")||row.includes("bars.month"));
+      layout=[...layout.slice(0,i+1),["budget"],...layout.slice(i+1)];
+    }
+    if(!keys.includes("list")&&!keys.includes("timeline"))layout=[...layout,["list"]];
+    aiTurn.layout=V.layout(layout)||(task==="budget"?[["compare"],["budget"],["list"]]:[["compare"],["list"]]);
+    aiTurn.goal=task;
+  }
   await aiRunRead(plan,filter,source,base,controller);
 }
 async function aiRunRead(plan,filter,source,base,controller){
@@ -12201,6 +12604,10 @@ async function aiRunRead(plan,filter,source,base,controller){
 }
 async function aiExecutePlan(data,source,base,controller){
   if(!data||typeof data!=="object"||Array.isArray(data))throw new ScheduleAI.InterpretationError("intent");
+  if((data.events||data.intent==="create"||["change","group"].includes(data.operation?.kind))&&V?.hypothesis?.(source)){
+    aiPublish("试算不会改动日程。请先查询要比较的卡片，再从组合视图添加金额试算。","clarify");
+    return;
+  }
   if(V&&(data.edit||data.undo||data.saveView)){
     if(data.operation||data.read||data.events||data.intent||!viewEdit(data,aiTurn))throw new ScheduleAI.InterpretationError("details");
     if(data.saveView){
@@ -12296,7 +12703,7 @@ aiRun.addEventListener("click",async function(){
   const controller=aiBegin("");
   try{
     aiProgress("正在理解你的问题…");
-    const request={uiVersion:V?1:undefined,previewStream:V&&/图表|分布|日历|趋势|对比|比较|分析|界面|可视化|统计图|柱状图|折线图|占比|热力图|时间轴/.test(source),currentRows:turn.previousView?.rows,text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history,
+    const request={uiVersion:V?1:undefined,scenario:!!V?.scenario,previewStream:V&&/图表|分布|日历|趋势|对比|比较|分析|界面|可视化|统计图|柱状图|折线图|占比|热力图|时间轴/.test(source),currentRows:turn.previousView?.rows,text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history,
       topics:ScheduleDialogue.describe(aiFrames)};
     try{
       const data=await aiRequest("plan",request,controller);

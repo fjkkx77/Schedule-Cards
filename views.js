@@ -6,7 +6,7 @@
 })(globalThis,function(){
   "use strict";
   const names={total:"日程数量",next:"最近日程",peak:"最忙日期",calendar:"日历",week:"按日期",timeline:"时间轴",
-    list:"日程清单",range:"时间范围",compare:"月份对比",create:"安排日程",actions:"选择卡片",summary:"分布摘要"};
+    list:"日程清单",range:"时间范围",compare:"月份对比",create:"安排日程",actions:"选择卡片",summary:"分布摘要",budget:"金额试算"};
   const axes={month:"月份",day:"日期",group:"分组",weekday:"星期",status:"状态",hour:"时段"};
   for(const [kind,title] of Object.entries({bars:"分布",line:"趋势",ring:"占比",heat:"热力",table:"统计"}))
     for(const [key,label] of Object.entries(axes))names[kind+"."+key]=label+title;
@@ -143,5 +143,49 @@
       return obj;
     }finally{await reader.cancel().catch(()=>{});}
   }
-  return {preview,readStream,layout,edit,buckets,filter,key,months,shift,pair,names,axes};
+  // Money belongs to the local, temporary scenario. Never derive prices from titles or notes.
+  function cents(value){
+    const text=String(value??"").trim();
+    if(!text)return null;
+    if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(text))return NaN;
+    const [yuan,fraction=""]=text.split(".");
+    return Number(yuan)*100+Number(fraction.padEnd(2,"0"));
+  }
+  function scenario(items,entries){
+    const months=new Map(),seen=new Set();
+    let missing=0,invalid=0,skip=0;
+    for(const item of items){
+      if(seen.has(item.id))throw Error("重复记录");
+      seen.add(item.id);
+      const key=item.day.slice(0,7);
+      if(!months.has(key))months.set(key,{month:key,count:0,sum:0,saved:0,missing:0});
+      const row=months.get(key),entry=entries.get(item.id);
+      row.count++;
+      const price=cents(entry?.value);
+      if(!Number.isSafeInteger(price)){
+        row.missing++;
+        if(price===null)missing++;else invalid++;
+        continue;
+      }
+      if(!Number.isSafeInteger(row.sum+price)||!Number.isSafeInteger(skip+price))throw Error("金额过大");
+      row.sum+=price;
+      if(entry.skip){row.saved+=price;skip+=price;}
+    }
+    const rows=[...months.values()].sort((a,b)=>a.month.localeCompare(b.month));
+    const ready=!!rows.length&&!missing&&!invalid;
+    const max=ready?rows.reduce((n,r)=>Math.max(n,r.sum-r.saved),0):null;
+    return {rows,missing,invalid,ready,skip,leaders:ready?rows.filter(r=>r.sum-r.saved===max).map(r=>r.month):[]};
+  }
+  function hypothesis(source){
+    return /试算|模拟|假设|假如|预演|如果.{0,32}(?:取消|不续|省|支出|花费|费用)/.test(source.replace(/「[^」]*」|“[^”]*”/g,""));
+  }
+  function goal(source,read){
+    if(!read||!["search","refine","resume"].includes(read.tool)||read.answer||read.view==="filter")return "";
+    const question=String(source).replace(/「[^」]*」|“[^”]*”/g,"");
+    if(read.category!=="subscription"&&!/会员|续费|订阅/.test(question))return "";
+    if(/(?:不看|不要|不用|无需|不想|别|去掉|排除).{0,5}(金额|费用|价格|开销|续费|试算)/.test(question))return "";
+    if(/金额|费用|价格|花销|开销|预算|多少钱|省多少|花多少|最贵|多贵|花费|试算/.test(question))return "budget";
+    return /压力|负担/.test(question)?"choice":"";
+  }
+  return {scenario,cents,goal,hypothesis,preview,readStream,layout,edit,buckets,filter,key,months,shift,pair,names,axes};
 });

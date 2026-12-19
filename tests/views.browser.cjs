@@ -113,6 +113,16 @@ async function verify(b,width,engine){
    await hit(button("清单查看"));assert.equal(await rows.count(),5);
    await send("再加一行摘要",{edit:[["before","summary","list"]]});
    await send("不清楚",{intent:"clarify",reason:"details"});
+   const recovery=button("恢复上次界面");
+   await recovery.scrollIntoViewIfNeeded();
+   const excess=await recovery.evaluate(async el=>{
+     el.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"}));
+     const peak=Math.max(1,...el.getAnimations().flatMap(anim=>anim.effect.getKeyframes().map(frame=>Number(frame.scale)||1)));
+     const container=el.closest("#srList"),rect=el.getBoundingClientRect(),right=container.getBoundingClientRect().left+container.clientWidth;
+     el.dispatchEvent(new PointerEvent("pointercancel",{bubbles:true,pointerType:"touch"}));
+     return Math.max(0,rect.right+(peak-1)*rect.width/2-right);
+   });
+   assert.ok(excess<1,"恢复按钮动画越界 "+excess);
    await hit(button("恢复上次界面"));assert.equal(await last.locator('[data-part="summary"]').count(),1);
    await check();
    await hit("#aiNewChat");
