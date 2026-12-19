@@ -1942,6 +1942,10 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .ar-folder{gap:12px;padding:14px;text-align:left;font-size:16px;font-weight:750;min-height:60px}
 .ar-folder span,.sc-launch strong{min-width:0;overflow-wrap:anywhere}
 .ar-folder svg{color:var(--lsw-arc-fg);flex:none}
+.ar-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.ar-shortcuts .ar-folder{max-width:100%;min-height:44px;gap:8px;padding:8px 12px;border-radius:12px;font-size:14px;font-weight:700}
+.ar-shortcuts .ar-folder svg{width:18px;height:18px}
+.ar-shortcuts .ar-folder small{font-size:13px}
 .ar-folder small{margin-left:auto;color:var(--text-2);white-space:pre}
 .shelf-hint{font-size:13px;color:var(--text-2);padding:0 6px}
 .shelf-link,.sc-template-more,.sc-launch{font:inherit;border:0;color:var(--lsw-pin-fg);background:none;min-height:44px;min-width:44px;touch-action:manipulation}
@@ -3205,7 +3209,8 @@ function renderOverdue(t, make, isCard){
    · 归档的日程不跟着分组改名 / 解散 / 连同删除变，它记的是放进来时的样子 */
 var arView = false;       /* 是否处于归档区 */
 var arScrollY = 0;        /* 进来前主页滚到哪 */
-let arFolder, folderEdit;
+/* null 为全部归档，undefined 为目录，空串为未分组，其余为自建文件夹名。 */
+let arFolder=null, folderEdit;
 const folderIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
 const editIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4l4 4L8 20H4zM13 7l4 4"/></svg>';
 function localOptions(title,subtitle,actions){
@@ -3222,8 +3227,8 @@ function localOptions(title,subtitle,actions){
   }
   cmMask.hidden=false;box.firstChild?.focus({preventScroll:true});
 }
-function arNames(){
-  return [...new Set([...(state.archiveFolders||[]),...archivedEvents().map(x=>x.archiveFolder)].filter(x=>typeof x==="string"&&x.trim()))];
+function arNames(list=archivedEvents()){
+  return [...new Set([...(state.archiveFolders||[]),...list.map(x=>x.archiveFolder)].filter(x=>typeof x==="string"&&x.trim()))];
 }
 function arWrite(names,update){
   const prior=state.archiveFolders;
@@ -3302,17 +3307,23 @@ function arManageFolder(){
   }),true]]);
 }
 function arDirectory(list){
-  const names=arNames(),inside=arFolder!==undefined&&names.length>0;
-  if(!inside)arFolder=undefined;
-  document.getElementById("arBack").hidden=!inside;
+  const names=arNames(list);
+  if(!names.length)arFolder=null;
+  const directory=arFolder===undefined;
+  document.getElementById("arBack").hidden=directory||!names.length;
   document.getElementById("arManage").hidden=!arFolder;
-  document.getElementById("arNewFolder").hidden=inside;
-  document.querySelector("#arHead .g-name").textContent=inside?(arFolder===null?"全部归档":arFolder||"未分组"):"归档区";
-  if(inside)return arFolder===null?list:list.filter(e=>(e.archiveFolder||"")===arFolder);
+  document.getElementById("arNewFolder").hidden=!directory&&names.length>0;
+  document.querySelector("#arHead .g-name").textContent=directory?"归档区":arFolder===null?"全部归档":arFolder||"未分组";
+  if(!directory&&arFolder!==null)return list.filter(e=>(e.archiveFolder||"")===arFolder);
   if(!names.length)return list;
   const grid=aiEl("div","ar-directory"),counts=new Map();
   for(const x of list)counts.set(x.archiveFolder||"",(counts.get(x.archiveFolder||"")||0)+1);
-  for(const name of [null,"",...names]){
+  if(!directory){
+    grid.className="ar-shortcuts";
+    grid.setAttribute("role","group");
+    grid.setAttribute("aria-label","归档文件夹");
+  }
+  for(const name of directory?[null,"",...names]:names){
     const label=name===null?"全部归档":name||"未分组";
     const row=aiButton("","ar-folder",()=>arSelect(name));
     if(name!==null)row.dataset.folder=name;
@@ -3320,6 +3331,7 @@ function arDirectory(list){
     row.append(aiEl("span","",label),aiEl("small","",(name===null?list.length:counts.get(name)||0)+"  ›"));
     grid.append(row);
   }
+  if(!directory){board.append(grid);return list;}
   board.append(grid,aiEl("p","shelf-hint","打开文件夹后按归档月份查看。电脑右键或手机右滑卡片可移动。"));
   return null;
 }
@@ -3397,7 +3409,7 @@ function arDetail(ev){
    从那两个界面直接点过来时替换那一格，返回时回主页 */
 function enterAr(){
   if(arView) return;
-  arFolder=undefined;
+  arFolder=null;
   var st = null; try{ st = history.state; }catch(e){}
   if((odView && st && st.od) || (scView && st && st.sc) || (fvView && st && st.fv)){
     arScrollY = odView ? odScrollY : fvView ? fvScrollY : scScrollY;
@@ -3447,7 +3459,7 @@ function renderArchive(isCard){
     e.className = "empty";
     e.innerHTML = '<div class="big">🗄</div><p>归档区还是空的</p>' +
       '<p style="color:var(--text-3);font-size:13px">在主页左滑一张卡片，点「归档」放进来。<br>放进来的日程，时间会停在那一刻。</p>';
-    if(arFolder!==undefined)e.textContent=arFolder?"这里还没有归档日程。点「管理」可移入卡片。":"这里还没有归档日程。";
+    if(arFolder!==null)e.textContent=arFolder?"这里还没有归档日程。点「管理」可移入卡片。":"这里还没有归档日程。";
     board.appendChild(e);
     return;
   }

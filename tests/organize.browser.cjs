@@ -59,9 +59,52 @@ async function verify(b,engine,w){
     before.push(await p.locator("#cmMask:not([hidden]),#aiTurns .is-open").count());
     console.log(engine,w,"baseline",before);assert.deepEqual(before,[1,1,1]);return;
    }
+   stage="主页进入全部归档与文件夹直达";
+   await hit("#arDone");await p.waitForTimeout(450);
+   await p.evaluate(()=>{
+     const key="schedule-cards-v1",d=JSON.parse(localStorage.getItem(key));
+     d.archiveFolders=["Apple电池健康度","长期记录","ABCDEFGHIJKL"];
+     d.events[2].archiveFolder=d.archiveFolders[0];
+     localStorage.setItem(key,JSON.stringify(d));
+   });
+   await p.reload();await hit("#arBtn");await p.waitForTimeout(400);
+   const title=()=>p.locator("#arHead .g-name").innerText();
+   const quick=p.locator("#board .ar-shortcuts [data-folder]");
+   const initial=await title();
+   if(initial==="归档区")await hit(p.locator(".ar-directory button").first());
+   assert.deepEqual([initial,await quick.count()],["全部归档",3]);
+   const checkAll=async()=>{
+     assert.equal(await title(),"全部归档");assert.equal(await p.locator("#arCount").innerText(),"2");
+     assert.equal(await p.locator("#board .ar-sec").count(),2);
+     assert.deepEqual(await quick.locator("span").allTextContents(),["Apple电池健康度","长期记录","ABCDEFGHIJKL"]);
+     assert.deepEqual(await quick.locator("small").allTextContents().then(a=>a.map(parseFloat)),[1,0,0]);
+     assert.ok(await quick.evaluateAll(nodes=>{
+       const top=document.querySelector("#arHead").getBoundingClientRect().bottom;
+       const end=document.querySelector(".ar-sec").getBoundingClientRect().top;
+       return nodes.every(n=>{const r=n.getBoundingClientRect();return r.top>=top-1&&r.bottom<=end+1&&r.height>=44&&r.right<=innerWidth&&r.left>=0&&n.scrollWidth<=n.clientWidth+1;});
+     }));
+   };
+   await checkAll();await snap("全部归档");
+   const original=await data();
+   await hit(quick.first());assert.equal(await title(),"Apple电池健康度");
+   assert.equal(await p.locator("#board [data-id=item2]").count(),1);
+   assert.equal(await p.locator("#board [data-id=item3]").count(),0);
+   await hit("#arBtn");await p.waitForTimeout(450);await hit("#arBtn");await p.waitForTimeout(330);await checkAll();
+   await hit(quick.nth(1));assert.equal(await title(),"长期记录");assert.equal(await p.locator("#arCount").innerText(),"0");
+   await hit("#arBack");await hit('[data-folder=""]');assert.equal(await title(),"未分组");
+   assert.equal(await p.locator("#arCount").innerText(),"1");
+   await hit("#arBack");await hit("#arDone");await p.waitForTimeout(450);await hit("#arBtn");await p.waitForTimeout(350);await checkAll();
+   assert.deepEqual(await data(),original);
+   await hit("#arBtn");await p.waitForTimeout(450);
+   await p.evaluate(()=>{
+     const key="schedule-cards-v1",d=JSON.parse(localStorage.getItem(key));
+     delete d.events[2].archiveFolder;delete d.archiveFolders;localStorage.setItem(key,JSON.stringify(d));
+   });
+   await p.reload();await hit("#arBtn");await p.waitForTimeout(350);
+   assert.equal(await title(),"全部归档");assert.equal(await quick.count(),0);
    stage="新建归档文件夹";
    const first=(await data())[2];await hit("#arNewFolder");await p.fill("#gpInput","健康");await hit("#gpOk");
-   await snap("归档目录");await hit('[data-folder=""]');
+   await hit("#arBack");await snap("归档目录");await hit('[data-folder=""]');
    stage="移动归档";
    const old=p.locator('#board [data-id="item2"]').first();
    if(touch){await slide(old,1);await hit('#board [data-act="folder"]');}
