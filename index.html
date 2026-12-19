@@ -1951,7 +1951,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .shelf-link,.sc-template-more,.sc-launch{font:inherit;border:0;color:var(--lsw-pin-fg);background:none;min-height:44px;min-width:44px;touch-action:manipulation}
 .shelf-link{font-size:14px;font-weight:700;flex:none;padding:0 6px;letter-spacing:normal}
 #arHead{gap:6px}
-#arHead .g-name{overflow-wrap:anywhere}
+#arHead .g-name{overflow-wrap:anywhere;text-wrap:balance}
 #arHead .od-done{padding:0 12px}
 #arHead:has(#arBack:not([hidden])) #arDone{display:none}
 .sc-template-head{display:flex;align-items:center;justify-content:space-between;color:var(--text-2);font-size:14px;font-weight:700;padding-left:6px}
@@ -2092,7 +2092,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
       <button type="button" class="od-done" id="scDone">完成</button>
     </div>
     <p class="hint sc-sync-err" id="scSyncErr" hidden></p>
-      <div class="sc-template-head"><span>常用模板 · 本机</span><button type="button" class="shelf-link" id="scNewTemplate">＋ 新建模板</button></div>
+    <p class="hint sc-sync-err" id="templateError" hidden></p>
+      <div class="sc-template-head"><span>常用模板</span><button type="button" class="shelf-link" id="scNewTemplate">＋ 新建模板</button></div>
       <div id="scTemplates"></div>
     <div id="scList"></div>
   </section>
@@ -2194,8 +2195,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
   <div class="sheet" id="syncSheet">
     <h2>云同步</h2>
     <p class="hint" style="margin-top:0">
-      在两台设备上填<strong>同一个同步码</strong>，日程就会自动互通。<br>
-      同步码相当于密码，知道它的人就能看到并修改这些日程，别外传。
+      在两台设备上填<strong>同一个同步码</strong>，日程、分组、短期倒计时和常用模板就会自动互通。<br>
+      同步码相当于密码，知道它的人就能看到并修改这些内容，别外传。
     </p>
 
     <div class="field">
@@ -3210,7 +3211,7 @@ function renderOverdue(t, make, isCard){
 var arView = false;       /* 是否处于归档区 */
 var arScrollY = 0;        /* 进来前主页滚到哪 */
 /* null 为全部归档，undefined 为目录，空串为未分组，其余为自建文件夹名。 */
-let arFolder=null, folderEdit;
+let arFolder=null, arFromAll=false, folderEdit;
 const folderIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
 const editIcon='<svg class="lsw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4l4 4L8 20H4zM13 7l4 4"/></svg>';
 function localOptions(title,subtitle,actions){
@@ -3284,7 +3285,8 @@ function arSaveName(){
   }
   closeGroupSheet();
 }
-function arSelect(name){
+function arSelect(name,fromAll=false){
+  arFromAll=fromAll;
   arFolder=name;lswClose(false);render();window.scrollTo(0,0);
 }
 function arManageFolder(){
@@ -3308,9 +3310,11 @@ function arManageFolder(){
 }
 function arDirectory(list){
   const names=arNames(list);
-  if(!names.length)arFolder=null;
+  if(!names.length){arFolder=null;arFromAll=false;}
   const directory=arFolder===undefined;
-  document.getElementById("arBack").hidden=directory||!names.length;
+  const back=document.getElementById("arBack");
+  back.hidden=directory||!names.length;
+  back.textContent=arFromAll?"‹ 全部归档":"‹ 目录";
   document.getElementById("arManage").hidden=!arFolder;
   document.getElementById("arNewFolder").hidden=!directory&&names.length>0;
   document.querySelector("#arHead .g-name").textContent=directory?"归档区":arFolder===null?"全部归档":arFolder||"未分组";
@@ -3325,7 +3329,7 @@ function arDirectory(list){
   }
   for(const name of directory?[null,"",...names]:names){
     const label=name===null?"全部归档":name||"未分组";
-    const row=aiButton("","ar-folder",()=>arSelect(name));
+    const row=aiButton("","ar-folder",()=>arSelect(name,!directory));
     if(name!==null)row.dataset.folder=name;
     row.innerHTML=folderIcon;
     row.append(aiEl("span","",label),aiEl("small","",(name===null?list.length:counts.get(name)||0)+"  ›"));
@@ -3337,7 +3341,7 @@ function arDirectory(list){
 }
 document.getElementById("arNewFolder").onclick=()=>arNameDialog();
 document.getElementById("arManage").onclick=arManageFolder;
-document.getElementById("arBack").onclick=()=>arSelect(undefined);
+document.getElementById("arBack").onclick=()=>arSelect(arFromAll?null:undefined);
 function arDay(ev){ return midnight(new Date(ev.archivedAt)); }
 function archivedEvents(){
   return liveEvents().filter(isArchived).sort(function(a, b){       /* 刚放进来的在最上面 */
@@ -3409,7 +3413,7 @@ function arDetail(ev){
    从那两个界面直接点过来时替换那一格，返回时回主页 */
 function enterAr(){
   if(arView) return;
-  arFolder=null;
+  arFolder=null;arFromAll=false;
   var st = null; try{ st = history.state; }catch(e){}
   if((odView && st && st.od) || (scView && st && st.sc) || (fvView && st && st.fv)){
     arScrollY = odView ? odScrollY : fvView ? fvScrollY : scScrollY;
@@ -6085,7 +6089,7 @@ document.getElementById("sOn").addEventListener("click", function(){
     return;
   }
   if(sync.code && v !== sync.code &&
-      !window.confirm("更换同步码会把本机日程、分组和短期倒计时（包括从原同步码同步下来的内容）与新空间合并。\n新同步码的持有人将能查看和修改这些记录。确认更换并合并吗？")){
+      !window.confirm("更换同步码会把本机日程、分组、短期倒计时和常用模板（包括从原同步码同步下来的内容）与新空间合并。\n新同步码的持有人将能查看和修改这些记录。确认更换并合并吗？")){
     sCode.value = sync.code;
     return;
   }
@@ -6614,8 +6618,17 @@ function queueSync(){
 /* 这里不能走 syncNow()：它要先读云端、读完才上传，页面一关读到一半整条链就断了，上传根本发不出去
    （2026-10-08 实测：改完立刻关页面，云端还是旧的）。所以直接拿上次同步到的版本号上传（keepalive，页面关了也能发完）：
    这段时间没别的设备写过就直接成功；写过的话服务端回 409，什么都不改，下次打开页面正常同步时再合并 */
+var templateDirty=false;
 var flushing = false;
 function flushSync(){
+  if(sync.on && sync.code && templateDirty && typeof sync.templateVersion==="number"){
+    const session=syncEpoch, sent=templateRecords();
+    pushDoc(sent,sync.templateVersion,"templates",true).then(result=>{
+      if(session!==syncEpoch || !sync.on || result.conflict)return;
+      sync.templateVersion=result.version;
+      if(fingerprint(sent)===fingerprint(templateRecords()))templateDirty=false;
+    }).catch(()=>{});
+  }
   if(!sync.on || !sync.code || !pendingChange || flushing) return;
   clearTimeout(syncTimer);
   var epoch = syncEpoch, started = changeSeq;
@@ -6704,6 +6717,8 @@ var syncEpoch = 0;
 function invalidateSync(){
   // 每次启用都创建新一轮，包括 A→B→A 和关闭后再次使用同一码。
   ++syncEpoch;
+  templateDirty=false; delete sync.templateVersion;
+  document.getElementById("templateError").hidden=true;
   readSnapshots = Object.create(null);
   clearTimeout(syncTimer); clearTimeout(syncAgainTimer);
   syncAgain = false; flushing = false; pendingChange = false;
@@ -6819,6 +6834,12 @@ async function syncNow(){
     if(gsPre && gsPre.err && gsPre.err.kicked) throw gsPre.err;   /* 名册那个请求被叫停了：别在这里重读一次，整次结束 */
     try{ await syncGroups(gsPre); checkSession(epoch); gsSyncMsg = ""; }
     catch(e3){ checkSession(epoch); if(e3 && e3.kicked) throw e3; gsSyncMsg = (e3 && e3.message) || "网络异常"; }
+    const warning=document.getElementById("templateError");
+    try{await syncTemplates();checkSession(epoch);warning.hidden=true;warning.textContent="";}
+    catch(err){
+      checkSession(epoch);if(err.kicked)throw err;
+      warning.hidden=false;warning.textContent="模板同步失败："+err.message+"（稍后自动重试）";
+    }
     paintSync();
   }catch(e){
     if(epoch !== syncEpoch || (e && e.kicked)) kicked = true;          /* 被叫停的：还是「同步中…」，排着的那次马上接上 */
@@ -8350,7 +8371,7 @@ function scSyncErr(msg){
 }
 var SC_KEY = "schedule-cards-short-v1";
 var SC_WAKE_KEY = "schedule-cards-short-wake";
-var sc = { items: [],templates:[] };
+var sc = { items: [],templates:[],templateDeletes:[] };
 var scView = false;           /* 是否处于短期倒计时界面 */
 var scScrollY = 0;
 var scShowDone = false;       /* 「已结束」是否展开 */
@@ -8361,7 +8382,9 @@ function scLoad(){
   try{
     var d = JSON.parse(localStorage.getItem(SC_KEY) || "null");
     if(d && Array.isArray(d.items)) sc.items = d.items.filter(function(x){ return x && x.id && typeof x.target === "number"; });
-    if(Array.isArray(d?.templates))sc.templates=d.templates.filter(x=>x&&typeof x.id==="string"&&typeof x.title==="string"&&(validTime(x.at)||!x.at&&Number.isInteger(x.minutes)&&x.minutes>0&&x.minutes<=5999));
+    sc.templates=(Array.isArray(d?.templates)?d.templates:[]).filter(validTemplate)
+      .map((t,i)=>({...t,order:t.order??i,updatedAt:t.updatedAt||1}));
+    sc.templateDeletes=Array.isArray(d?.templateDeletes)?d.templateDeletes.filter(validTemplateDelete):[];
   }catch(e){ sc.items = []; }
 }
 function scSave(){
@@ -8981,17 +9004,29 @@ function scTemplateForm(item=null){
   }
   scPaintForm();scOrig=scFormSnap();
 }
-function scTemplatesSave(list){
-  const old=sc.templates;sc.templates=list;
-  if(scSave())return true;
-  sc.templates=old;return false;
+function validTemplateDelete(t){
+  return !!t && typeof t.id==="string" && !!t.id && Number.isSafeInteger(t.deletedAt) && t.deletedAt>0 && t.updatedAt===t.deletedAt;
+}
+function validTemplate(t){
+  return !!t && typeof t.id==="string" && !!t.id && !t.deletedAt && typeof t.title==="string" &&
+    (validTime(t.at)||!t.at&&Number.isInteger(t.minutes)&&t.minutes>0&&t.minutes<=5999);
+}
+function templateRecords(){return [...sc.templates,...sc.templateDeletes];}
+function scTemplatesSave(list,deletes=sc.templateDeletes,local=true){
+  const old=sc.templates,oldDeletes=sc.templateDeletes;
+  sc.templates=list;sc.templateDeletes=deletes;
+  if(scSave()){
+    if(local && sync.on){templateDirty=true;queueSync();}
+    return true;
+  }
+  sc.templates=old;sc.templateDeletes=oldDeletes;return false;
 }
 function scSaveTemplate(warn){
   const at=scKind()==="at"?scAt.value:"";
   const minutes=at?0:scMin==="custom"?Number(document.getElementById("scH").value)*60+Number(document.getElementById("scM").value):scMin;
   if(scKind()==="at"?!validTime(at):!Number.isInteger(minutes)||minutes<=0||minutes>5999)return warn("请填写有效时间。");
   const name=scTitle.value.trim()||(at?at+" 到点":scDur(minutes*60000));
-  const item={id:scTemplate.id||uid(),title:name,color:scPickedColor(),note:cleanNote(scNote.value),at,minutes};
+  const item={id:scTemplate.id||uid(),order:scTemplate.order??Date.now(),updatedAt:Math.max(Date.now(),(scTemplate.updatedAt||0)+1),title:name,color:scPickedColor(),note:cleanNote(scNote.value),at,minutes};
   if(sc.templates.some(t=>t.id!==item.id&&t.title===item.title&&t.at===at&&t.minutes===minutes))return warn("已有同名同时间的模板。");
   const next=scTemplate.id?sc.templates.map(t=>t===scTemplate?item:t):[...sc.templates,item];
   if(!next.includes(item))return warn("模板已变化，请重新打开。");
@@ -9017,10 +9052,12 @@ function scDrawTemplates(){
     const start=aiButton("","sc-launch",()=>scLaunch(item));
     start.style.setProperty("--tint",item.color);
     start.append(aiEl("strong","",item.title),aiEl("small","",item.at?"到 "+item.at:scDur(item.minutes*60000)));
-    const more=aiButton("•••","sc-template-more",()=>localOptions(item.title,"倒计时模板 · 仅本机",[
+    const more=aiButton("•••","sc-template-more",()=>localOptions(item.title,"倒计时模板",[
       ["编辑模板",()=>scTemplateForm(item)],
       ["删除模板",()=>ask({title:"删除「"+item.title+"」模板？",msg:"已经启动的倒计时不受影响。",danger:true,ok:"删除模板",onOk(){
-        if(scTemplatesSave(sc.templates.filter(t=>t!==item)))scRender();
+        if(!sc.templates.includes(item))return notify("模板已变化","请重新打开。");
+        const stamp=Math.max(Date.now(),item.updatedAt+1);
+        if(scTemplatesSave(sc.templates.filter(t=>t!==item),[...sc.templateDeletes,{id:item.id,deletedAt:stamp,updatedAt:stamp}]))scRender();
         else notify("模板未删除","请检查本机存储空间。");
       }}),true]
     ]));
@@ -9378,7 +9415,37 @@ SHEETS.splice(SHEETS.length - 1, 0,        /* 插在「放弃修改」确认框�
 /* 通用确认框在 DOM 最后，所以登记在数组最后（必须在上面短期那两张插进去之后）；正中的框不能拉掉 */
 SHEETS.push({mask: askMask, sheet: document.getElementById("askSheet"), close: function(){ askClose(false); }, noDrag: true});
 
-/* ---- 同步：同一个同步码，服务端 space=short 那一份。合并规则和日程完全一样（按 id + updatedAt） ---- */
+/* 模板和启动的计时器使用同一同步码，分区独立计版本。 */
+async function syncTemplates(){
+  const epoch=syncEpoch;
+  let data=await readSpace("templates");
+  for(let attempt=0;attempt<2;attempt++){
+    checkSession(epoch);
+    const remote=data?.doc?.events;
+    if(!Array.isArray(remote)||!Number.isSafeInteger(data.version)||!remote.every(t=>
+      validTemplateDelete(t)||validTemplate(t)&&Number.isSafeInteger(t.updatedAt)&&t.updatedAt>0&&Number.isSafeInteger(t.order)))
+      throw new Error("无法核对云端模板");
+    // 冲突时重新读取当前本机内容，同毫秒的修改以已存入云端的版本为准。
+    const local=templateRecords(), merged=mergeEvents(remote,local);
+    const signature=list=>JSON.stringify([...list].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0));
+    const result=signature(merged);
+    if(result!==signature(local)){
+      const live=merged.filter(validTemplate).sort((a,b)=>a.order-b.order||(a.id<b.id?-1:1));
+      if(!scTemplatesSave(live,merged.filter(validTemplateDelete),false))throw new Error("本机存储失败");
+      scDrawTemplates();
+    }
+    if(result!==signature(remote)){
+      data=await pushDoc(merged,data.version,"templates");
+      checkSession(epoch);
+      if(data.conflict)continue;
+    }
+    sync.templateVersion=data.version;
+    templateDirty=result!==signature(templateRecords());
+    return;
+  }
+  throw new Error("另一台设备正在写入");
+}
+
 async function syncShort(){
   var epoch = syncEpoch;
   var data = await readSpace("short");
@@ -9777,7 +9844,7 @@ function srJumpEv(id, archived){
     if(opened !== srOpenCount) return;
     var ev = lswEvent(id);
     if(!ev) return;
-    if(isArchived(ev)&&arView){arFolder=ev.archiveFolder||"";render();}
+    if(isArchived(ev)&&arView){arFolder=ev.archiveFolder||"";arFromAll=false;render();}
     var g = (ev.group || "").trim();
     if(!archived && g && !isPinned(ev) && !isExpanded(g) && groupCount(g) > 1){ state.expanded.push(g); save(); render(); }
     /* 让展开分组／切页后的布局和滚动位置先落定。 */

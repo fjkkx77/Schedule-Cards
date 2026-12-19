@@ -89,11 +89,31 @@ async function verify(b,engine,w){
    await hit(quick.first());assert.equal(await title(),"Apple电池健康度");
    assert.equal(await p.locator("#board [data-id=item2]").count(),1);
    assert.equal(await p.locator("#board [data-id=item3]").count(),0);
+   stage="同一文件夹从全部归档和目录进入后分别返回";
+   const back=async(label,destination)=>{
+     const before=await p.locator("#arBack").innerText();
+     await hit("#arBack");
+     assert.deepEqual([before,await title()],[label,destination]);
+   };
+   await snap("快捷进入文件夹");
+   assert.ok(await p.locator("#arHead").evaluate(head=>{
+     const box=s=>head.querySelector(s).getBoundingClientRect();
+     const back=box("#arBack"),name=box(".g-name"),manage=box("#arManage");
+     return back.height>=44&&back.right<=name.left&&name.right<=manage.left&&manage.right<=innerWidth;
+   }));
+   await back("‹ 全部归档","全部归档");await checkAll();
+   await back("‹ 目录","归档区");
+   await hit('[data-folder="Apple电池健康度"]');assert.equal(await title(),"Apple电池健康度");
+   await back("‹ 目录","归档区");
+   await hit(p.locator(".ar-directory button").first());await checkAll();
+   await hit(quick.first());
    await hit("#arBtn");await p.waitForTimeout(450);await hit("#arBtn");await p.waitForTimeout(330);await checkAll();
    await hit(quick.nth(1));assert.equal(await title(),"长期记录");assert.equal(await p.locator("#arCount").innerText(),"0");
-   await hit("#arBack");await hit('[data-folder=""]');assert.equal(await title(),"未分组");
+   stage="空文件夹返回全部归档、未分组返回目录";
+   await back("‹ 全部归档","全部归档");await checkAll();
+   await back("‹ 目录","归档区");await hit('[data-folder=""]');assert.equal(await title(),"未分组");
    assert.equal(await p.locator("#arCount").innerText(),"1");
-   await hit("#arBack");await hit("#arDone");await p.waitForTimeout(450);await hit("#arBtn");await p.waitForTimeout(350);await checkAll();
+   await back("‹ 目录","归档区");await hit("#arDone");await p.waitForTimeout(450);await hit("#arBtn");await p.waitForTimeout(350);await checkAll();
    assert.deepEqual(await data(),original);
    await hit("#arBtn");await p.waitForTimeout(450);
    await p.evaluate(()=>{
@@ -115,6 +135,8 @@ async function verify(b,engine,w){
    await p.reload();await p.waitForTimeout(400);if(!await p.locator("#arHead").isVisible())await hit("#arBtn");
    await hit('[data-folder="健康"]');await hit("#arManage");await hit(button("重命名","#cmOpts"));await p.fill("#gpInput","健康档案");await hit("#gpOk");
    assert.equal((await data())[2].archiveFolder,"健康档案");
+   await back("‹ 全部归档","全部归档");
+   await hit('[data-folder="健康档案"]');
    await hit("#arManage");await hit(button("移入归档日程","#cmOpts"));await hit(p.locator("#cmOpts button").filter({hasText:"读书记录"}));
    assert.equal(await p.locator(".ar-sec").count(),2);assert.equal((await data())[3].archiveFolder,"健康档案");
    await hit("#arManage");await hit(button("删除文件夹","#cmOpts"));await hit("#askOk");

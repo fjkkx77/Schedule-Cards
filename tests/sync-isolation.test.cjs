@@ -12,7 +12,7 @@ function setup(){
     gsSafe:f=>f(),gsAdopt:()=>false,saveSync(){},paintFoot(){},syncKick(){},syncIdle(){},
     document:{getElementById(id){return dom[id]??={addEventListener(type,fn){clicks[id]=fn}}}},
     setSync:(...args)=>seen.push(args),pruneExpanded(){},save(){},render(){},syncShort:async()=>{},
-    scSyncErr(){},syncGroups:async()=>{},paintSync(){},
+    scSyncErr(){},syncTemplates:async()=>{},syncGroups:async()=>{},paintSync(){},
     timedFetch:async(url,o)=>{
       if(o.method==='POST'){
         sent.push(JSON.parse(o.body));
@@ -23,7 +23,7 @@ function setup(){
     }};
   vm.runInNewContext(cut('function mergeEvents(a, b){','function setSync(')+cut('var readSnapshots =','async function gsFetch(')+
     cut('document.getElementById("sOn").addEventListener','document.getElementById("sNow").addEventListener')+
-    cut('var flushing = false;', '/* 同步请求一律限时'),s);
+    cut('var templateDirty=false;', '/* 同步请求一律限时'),s);
   return {s,clicks,seen,sent,urls,timers,finish:()=>done({items:[]})};
 }
 for(const action of ['sOn','sOff','ABA']) test('日程已到、分组还在路上时 '+action,async()=>{
@@ -70,14 +70,14 @@ test('收到冲突后换码，不得向新空间重试旧数据',async()=>{
   await run;assert.equal(sent.length,1);assert(!s.state.events.some(e=>e.id==='late'));
 });
 
-for (const part of ['short','groups']) test(part+' 迟到的读取不得合并到换码后', async()=>{
+for (const part of ['short','groups','templates']) test(part+' 迟到的读取不得合并到换码后', async()=>{
   const {s,clicks,sent}=setup();
   let done;
   s.gs={items:[]};s.sc={items:[]};s.syncNow=()=>{};
   s.gsAdopt=s.scSave=()=>{throw Error('旧响应越界')};
   s.readSpace=s.gsFetch=()=>new Promise(r=>done=r);
-  vm.runInNewContext(cut('async function syncGroups(pre){','\n}')+'\n}'+cut('async function syncShort(){','\n}')+'\n}',s);
-  const run=part==='groups'?s.syncGroups(null):s.syncShort();
+  vm.runInNewContext(cut('async function syncGroups(pre){','\n}')+'\n}'+cut('async function syncTemplates(){','async function syncShort(){')+cut('async function syncShort(){','\n}')+'\n}',s);
+  const run=part==='groups'?s.syncGroups(null):part==='templates'?s.syncTemplates():s.syncShort();
   clicks.sOn();
   done({items:[{id:'old'}],doc:{events:[{id:'old'}]},version:1});
   await assert.rejects(run,e=>e.kicked===true);
@@ -89,4 +89,25 @@ test('换码取消后，本机已有内容和原目标都保留',()=>{
   const {s,clicks,sent}=setup();s.window.confirm=()=>false;
   clicks.sOn();assert.equal(s.sync.code,'codeAAA1');
   assert.equal(s.sCode.value,s.sync.code);assert.deepEqual(sent,[]);
+});
+test('模板上传冲突后同时保留另一端新建和本机后续编辑，旧设备不能复活删除项',async()=>{
+  const {s}=setup();
+  const template=(id,updatedAt)=>({id,title:id,minutes:25,at:'',order:1,updatedAt});
+  s.sc={templates:[template('a',2)],templateDeletes:[{id:'old',deletedAt:3,updatedAt:3}]};
+  s.validTime=()=>false;s.scSave=()=>true;s.scDrawTemplates=()=>{};
+  s.readSpace=async()=>({version:1,doc:{events:[template('old',1)]}});
+  let writes=0;
+  s.pushDoc=async(list,v,space)=>{
+    assert.equal(space,'templates');writes++;
+    if(writes===1){
+      s.sc.templates=[template('a',4)];
+      return {conflict:true,version:2,doc:{events:[template('b',3),template('old',1)]}};
+    }
+    assert.equal(v,2);assert.equal(list.find(x=>x.id==='a').updatedAt,4);
+    assert.equal(list.find(x=>x.id==='old').deletedAt,3);assert.ok(list.some(x=>x.id==='b'));
+    return {version:3};
+  };
+  vm.runInNewContext(cut('function validTemplateDelete(t){','function scSaveTemplate(warn){')+cut('async function syncTemplates(){','async function syncShort(){'),s);
+  await s.syncTemplates();assert.equal(writes,2);assert.equal(s.sync.templateVersion,3);
+  assert.equal(s.sc.templates.length,2);assert.equal(s.sc.templateDeletes.length,1);
 });
