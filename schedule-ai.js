@@ -562,8 +562,32 @@
     const plan = {scope:"active",category:"subscription",terms:[],duration:null,presentation:"list"};
     return {...plan,summary:querySummary(plan)};
   }
+  // Separate instructions about the answer from predicates on a card.
+  function presentationRequest(source){
+    const omit=new Set(),only=new Set();
+    const masked=String(source).replace(/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』/g," ");
+    const data=String(source).replace(/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』|(不要|不用|无需|不要再|别|不必|不想|不|仅|只)(?:给我|再)?(?:告诉我|保留|展示|显示|列出|提供|统计|返回|计算|看|查|算|给|要|用|画|列|做)?(?:一下|我)?(?:会员|订阅)?(?:的)?(续费金额|金额试算|金额|费用|花费|花销|开销|价格|预算|试算|数量对比|数量|总数|个数|清单|列表|明细|图表|图形|图|日历|文字|数字|结论|对比)(?![\u4e00-\u9fff]*(?:这张|这条|这个标题|这几个字))(?=$|[，,；;。！!？?\s、]|也不|就好|即可|就行|了|的图表)/g,
+      (word,verb,subject)=>{
+        if(!verb)return word;
+        const key=/金额|费用|花|开销|价格|预算|试算/.test(subject)?"money":/清单|列表|明细/.test(subject)?"list":/对比/.test(subject)?"compare":/图|日历/.test(subject)?"chart":/文字|结论/.test(subject)?"text":"count";
+        (/只|仅/.test(verb)?only:omit).add(key);
+        return word.includes("会员")?"会员":word.includes("订阅")?"订阅":" ";
+      });
+    const count=only.has("count")||/(只|仅)(?:需|要)?(?:告诉我|查|看|回答|统计)[^，,；;。!?！？]{0,34}(?:多少[条个项张]|几[条项张个]|总数|数量(?!对比))/.test(masked);
+    const simple=count||only.has("list")||only.has("text");
+    return {data,omit,only,count,simple,hideMoney:omit.has("money")||simple,
+      hideCharts:simple||omit.has("chart")||omit.has("compare")||only.has("money"),
+      hideList:count||only.has("text")||omit.has("list")||only.has("money")};
+  }
+  function subscriptionKind(event){
+    const title=event.title||"";
+    if(/^(?:提醒|复习) · /.test(title))return "no";
+    if(/会员(?:大会|会议|活动|名单|卡?注销)|注销会员|取消订阅/.test(title))return "maybe";
+    if(/订阅|会员|续费/.test([title,event.note,event.group].join(" ")))return "yes";
+    return /订阅|会员|续费|年卡|季卡|月卡|自动扣款|续订|自动续|vip|plus|pro\b/i.test([title,event.note,event.group].join(" "))?"maybe":"no";
+  }
   function isSubscription(event){
-    return /订阅|会员|续费/.test([event.title,event.note,event.group].join(" "));
+    return subscriptionKind(event)==="yes";
   }
   function filterView(input){
     const text = norm(input).replace(/[。！？!?]+$/g,"")
@@ -1201,5 +1225,5 @@
       reader.releaseLock();
     }
   }
-  return {integer, selection, queryGroup, timeExpressions, queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
+  return {presentationRequest,subscriptionKind,integer, selection, queryGroup, timeExpressions, queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });

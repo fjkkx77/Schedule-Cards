@@ -127,7 +127,9 @@
       plan.group=choices[0];
     }
     if(plan.group)check(groups.includes(plan.group));
-    const terms=values(q.terms??[],8,quoted).map(A.norm);
+    const style=A.presentationRequest(source);
+    const inData=word=>q.literal||A.norm(style.data).includes(word);
+    const terms=values(q.terms??[],8,quoted).map(A.norm).filter(inData);
     const referenceText=joined?unquoted.replace(ordinal," ").replace(/(?:上|前|这|那)一?[批组]/g," "):unquoted;
     const group=A.queryGroup(referenceText,groups);
     if(!joined&&group.message&&/分组|组里|组内/.test(referenceText))check(false,"filters");
@@ -144,9 +146,10 @@
       else if(explicit.scope!=="active"||/未归档|不.{0,4}归档|排除归档|去掉归档/.test(referenceText))plan.scope=explicit.scope;
     }
     const reserved=word=>joined&&!/[「“"『]/.test(source)&&/^(?:第[零〇一二两三四五六七八九十0-9]+|[上前这那]一?)[批组]$/.test(word)&&!referenceText.includes(word);
-    const excluded=values(q.excludeTerms??[],8,quoted).map(A.norm).filter(word=>!reserved(word));
+    const predicate=word=>!reserved(word)&&inData(word);
+    const excluded=values(q.excludeTerms??[],8,quoted).map(A.norm).filter(predicate);
     // A model cannot silently turn an explicit negative condition into a positive one.
-    const negative=excluded.length||clear.includes("excludeTerms")?[]:A.explicitExclusions(source).filter(word=>!reserved(word));
+    const negative=excluded.length||clear.includes("excludeTerms")?[]:A.explicitExclusions(style.omit.size?style.data:source).filter(predicate);
     for(const word of negative)if(!excluded.includes(word))excluded.push(word);
     if(terms.length){
       plan.terms=[...new Set([...(plan.terms||[]),...terms.filter(t=>!excluded.includes(t))])];

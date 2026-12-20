@@ -180,7 +180,9 @@ module.exports = async function handler(req, res){
     }
   }
   const previewStream=planning&&body.uiVersion===1&&body.previewStream===true;
-  const messages = [{role:"system", content:prompts[task]+(planning&&body.uiVersion===1?"\n"+uiPrompt+(body.scenario===true?"\n"+scenarioPrompt:""):"")}];
+  const taskPrompt="区分记录筛选、计算目标和显示要求。不要图表、不看费用、只要数量等展示偏好不能放进 terms 或 excludeTerms。只要数量用 count，不加 rows。明确只要金额时只给 budget。不要把标题中带有金额的卡片排除。批量相对改期、按现有卡片提前提醒、按考试安排复习时，只输出查找对应原日程的 read，浏览器根据原文提供可调预览。提前、延后天数不是查找范围。承接上一批用 resume，不代用户决定哪些不续费。不得用一条修改代替批量。";
+  const ui=body.taskViews===true?uiPrompt.replace("先输出rows再写read","先完整输出read再写rows"):uiPrompt;
+  const messages = [{role:"system", content:prompts[task]+(planning&&body.uiVersion===1?"\n"+ui+(body.taskViews===true?"\n"+taskPrompt:"")+(body.scenario===true?"\n"+scenarioPrompt:""):"")}];
   if(planning || task === "command" || task === "repair" || streaming) messages.push(...historyMessages(body.history));
   messages.push({role:"user", content});
   const controller = new AbortController();

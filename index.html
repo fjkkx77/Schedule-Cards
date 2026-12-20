@@ -1918,6 +1918,14 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .iv-price input[aria-invalid=true]{outline:2px solid #ce5144}
 .iv-report{margin-block:10px;font-variant-numeric:tabular-nums}
 .iv-report .iv-nav{padding-block:4px}
+.iv-rules>summary{cursor:pointer;min-height:44px;line-height:1.5;padding-block:12px;color:var(--lsw-pin-fg)}
+.iv-part.iv-rules:not([open]){padding-block:0;background:transparent}
+.iv-task .ai-tools,.iv-rules .ai-tools{display:flex;flex-wrap:wrap;gap:6px}
+.iv-task .btn,.iv-rules .btn{min-height:44px;flex:auto;white-space:normal}
+.iv-task .ai-meta,.iv-rules .ai-meta{overflow-wrap:anywhere;display:block;padding-block:5px}
+.iv-task .iv-price label{min-width:0;overflow-wrap:anywhere}
+.iv-task .iv-price input[type=checkbox]{flex:none}
+.iv-task input[type=time]{appearance:none}
 .iv-part svg{display:block;width:100%;color:var(--lsw-pin-fg)}
 .iv-ring{display:grid;place-items:center;width:8rem;aspect-ratio:1;border-radius:50%;margin:12px auto}
 .iv-ring b{display:grid;place-items:center;width:72%;aspect-ratio:1;border-radius:50%;background:var(--surface)}
@@ -2590,9 +2598,9 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 </div>
 
 
-<script src="schedule-ai.js?v=20"></script>
-<script src="views.js?v=2"></script>
-<script src="dialogue.js?v=2"></script>
+<script src="schedule-ai.js?v=21"></script>
+<script src="views.js?v=3"></script>
+<script src="dialogue.js?v=3"></script>
 <!-- 通用调手感面板（存档 references/组件_调手感面板 的逐字节副本，登记在那里的 copies.json）；不带 ?tune=1 时不画界面，只提供参数 -->
 <script src="tune-panel.js"></script>
 <script id="appMain">
@@ -6497,6 +6505,9 @@ form.addEventListener("submit", function(e){
   e.preventDefault();
   const origin=aiEditSource;
   if(origin&&!aiCardCurrent(origin))return;
+  if(aiFormOnSave?.source&&!taskSourceValid(aiFormOnSave.source)){
+    notify("原日程有变化，请重新生成草稿。");return;
+  }
   var title = fTitle.value.replace(/\n+/g, " ").trim() || "未命名";
   var date = fDate.value;
   if(!parseYMD(date)){ notify("请选择一个有效日期"); return; }
@@ -10981,7 +10992,7 @@ function assistantNorm(value) {
     .replace(/我妈妈|我母亲|我妈|妈妈|母亲/g,"妈").replace(/我爸爸|我父亲|我爸|爸爸|父亲/g,"爸").replace(/的/g,"");
 }
 function assistantMatch(ev, terms) {
-  const fields = [ev.title, ev.group, ev.note].map(assistantNorm);
+  const fields = [ev.title, ev.group, ev.note, ev.alias].map(assistantNorm);
   return terms.every(term => {
     const needle = assistantNorm(term);
     if(needle.includes("妈") && fields.every(field=>!field.replace(/丈母妈|岳妈|婆妈|干妈|姑妈|姨妈|舅妈|后妈/g,"").includes(needle))) return false;
@@ -11142,6 +11153,11 @@ function assistantAnswer(ev, source = "", showCard = true, latestSubject = "", s
   const context = previousQuery || aiMatchedContext([ev],ev.title,matchPlan);
   const box = assistantBlock(summary,showCard ? "card" : "detail",1,context);
   if(showCard) assistantShowCards(box, [ev], [], null, !!ev.time);
+  if(!isArchived(ev)&&showCard&&!suggested){
+    const turn=aiTurn;
+    assistantAction(box,"提前提醒",()=>taskPanel(box,[ev],"remind",undefined,turn));
+    assistantAction(box,"调整日期",()=>taskPanel(box,[ev],"move",undefined,turn));
+  }
   if(n < 0 && /生日/.test(ev.title)&&!/农历|阴历/.test(ev.title+" "+(ev.note||""))){
     assistantAction(box,"算下一次公历生日",() => {
       const day = parseYMD(ev.date);
@@ -11637,6 +11653,7 @@ aiNewChat.addEventListener("click",function(){
   assistantState = {};
   aiTurn = null;
   aiHistory = [];
+  taskSession.clear();readRules();
   aiFrames=[]; aiSequence=0; aiUpdateTopics();viewShelf();
   aiTurns.replaceChildren();
   aiWelcome.hidden = false;
@@ -11707,11 +11724,21 @@ async function aiRequest(task, payload, controller){
       return await V.readStream(response.body,rows=>{
         if(controller!==aiPending||controller.signal.aborted||turn!==aiTurn)return;
         turn.status.textContent="正在组织界面，数据待核对…";
-        preview.replaceChildren(...rows.map(row=>{
+        const initial=preview.querySelector(".iv-early");
+        preview.replaceChildren(...(initial?[initial]:[]),...rows.map(row=>{
           const line=aiEl("div","iv-line");
           for(const id of row)line.append(aiEl("span","iv-part ai-meta",V.names[id]+" …"));
           return line;
         }));
+      },read=>{
+        if(turn!==aiTurn||aiPending!==controller||controller.signal.aborted||V.workflow(payload.text))return;
+        try{
+          const {plan}=ScheduleDialogue.prepare(read,payload.text,ymd(today()),aiQueryGroups(),aiFrames);
+          if(V.pair(ScheduleAI.norm(payload.text),ymd(today())))return;
+          const count=aiResultEvents(plan,today()).length;
+          const line=aiEl("div","iv-part iv-early","本机初查 "+count+" 项 · "+plan.summary+"（正在核对）");
+          preview.append(line);
+        }catch{/* Partial metadata cannot authorize an action or a confirmed result. */}
       });
     }catch{
       if(controller.signal.aborted)throw new Error("已停止生成");
@@ -11873,7 +11900,7 @@ function viewDefault(plan){
   return [["total","next"],[span&&span[0].slice(0,7)===span[1].slice(0,7)?"bars.day":"bars.month"],["list"]];
 }
 function viewState(rows,plan,old){
-  return {rows,plan,prices:new Map(Array.from(old?.prices||[],([k,x])=>[k,{...x}])),goal:old?.goal,facets:{...old?.facets},month:old?.month,undo:old?.undo?.slice()||[],
+  return {rows,plan,priceFilter:old?.priceFilter,prices:new Map(Array.from(old?.prices||[],([k,x])=>[k,{...x}])),goal:old?.goal,facets:{...old?.facets},month:old?.month,undo:old?.undo?.slice()||[],
     selected:new Set(old?.selected),opened:!!old?.opened,offsets:{...old?.offsets},form:old?.form||{}};
 }
 function viewChange(v,rows,undo=false){
@@ -11893,8 +11920,53 @@ function viewData(events){
 function viewLabel(axis,key){
   return axis==="day"?key.slice(5):axis==="month"?key.slice(0,4)+" 年 "+Number(key.slice(5))+" 月":key;
 }
+// Local changes to the current scenario never submit prices or selection to the model.
+function continueScenario(turn,text,selection){
+  const v=turn.previousView;
+  if(!v?.events||!v.rows.flat().includes("budget"))return false;
+  const query=text.trim().replace(/[。！!？?]$/,"");
+  const threshold=/^(?:帮我)?(?:只看|只列出|筛选|看看)(?:价格|金额|续费金额)?(?:在)?(超过|大于|不少于|至少|低于|小于)(\d+(?:\.\d{1,2})?)元(?:的|的会员|的订阅)?$/.exec(query);
+  const skip=/^(?:这|选中|勾选)(?:的)?([一二两三四五六七八九十\d]+)?(?:项|个|张)?(?:都)?不续(?:费)?了?$/.exec(query);
+  const follow=/^(?:帮我)?(?:给|为)?(?:剩下|其余|保留|要续费)(?:的|的会员)?(?:都)?提前([零一二两三四五六七八九十\d]+)天(?:安排|设置|添加)?提醒$/.exec(query);
+  if(!threshold&&!skip&&!follow)return false;
+  if(v.stamp!==viewStamp()){aiPublish("日程有变化，请重新查询后再试算。","clarify");return true;}
+  const next=viewState(v.rows,{...v.plan},v);
+  next.opened=false;
+  const visible=V.filter(viewData(v.events),v.facets).map(x=>x.ev).filter(e=>pricePass(v,e));
+  const items=visible.filter(ev=>selection?.has(ev.id));
+  const warn=msg=>{viewDraw(next,v.events);turn.status.textContent=msg;return true;};
+  if(skip){
+    if(!items.length||items.length!==selection.size||skip[1]&&ScheduleAI.integer(skip[1])!==items.length)
+      return warn("请用「选择卡片」勾选要试算的项目，或直接点金额旁的「不续」。");
+    for(const ev of items)if(next.prices.has(ev.id))next.prices.get(ev.id).skip=true;
+    return warn("已更新试算，没有取消订阅或修改日程。");
+  }
+  if(threshold){
+    const cents=V.cents(threshold[2]);
+    if(!Number.isSafeInteger(cents))return warn("请核对金额。");
+    if(v.events.some(e=>!Number.isSafeInteger(V.cents(v.prices.get(e.id)?.value))))return warn("还有未填写或无效的价格。请先查看全部并补齐，再筛选。");
+    next.priceFilter={op:threshold[1],cents};
+  }
+  viewDraw(next,v.events);
+  if(follow){
+    const days=ScheduleAI.integer(follow[1]);
+    const targets=turn.resultContext.cards.filter(e=>!isArchived(e)&&!next.prices.get(e.id)?.skip);
+    if(!targets.length||!Number.isInteger(days)||days>3650)turn.status.textContent="请核对续费项目和提前天数。";
+    else taskPanel(turn.widgets,targets,"remind",days,turn);
+  }
+  return true;
+}
+function pricePass(v,ev){
+  const filter=v.priceFilter;
+  if(!filter)return true;
+  const entry=v.prices.get(ev.id);
+  const price=V.cents(entry?.day===ev.date&&entry.title===ev.title?entry.value:ruleFor(ev).price);
+  if(!Number.isSafeInteger(price))return null;
+  return ["超过","大于"].includes(filter.op)?price>filter.cents:["至少","不少于"].includes(filter.op)?price>=filter.cents:price<filter.cents;
+}
 function viewDraw(v,events){
-  const turn=aiTurn,plan=v.plan,all=viewData(events);
+  if(v.priceFilter&&events.some(e=>pricePass(v,e)===null))v.priceFilter=null;
+  const turn=aiTurn,plan=v.plan,all=viewData(events.filter(e=>pricePass(v,e)));
   const chosen=V.filter(all,v.facets);
   if(v.rows.flat().includes("timeline")){
     const sign=plan.sort==="desc"?-1:1;
@@ -11902,6 +11974,7 @@ function viewDraw(v,events){
   }
   const cards=chosen.map(i=>i.ev);
   const tags=Object.entries(v.facets).map(([key,val])=>V.axes[key]+" "+val);
+  if(v.priceFilter)tags.push("单次金额"+v.priceFilter.op+v.priceFilter.cents/100+" 元");
   const title=[plan.summary||ScheduleAI.querySummary(plan),...tags].join(" · ");
   const visible=aiSnapshotPlan({...plan,summary:title,presentation:"list"},cards);
   const context={intent:"query",plan:visible,matchPlan:plan,cards,all:events};
@@ -11910,7 +11983,15 @@ function viewDraw(v,events){
   v.stamp=viewStamp();
   turn.pick=null;
   assistantState=cards.length===1?{id:cards[0].id,anchor:cards[0].date}:{};
-  const box=assistantBlock("找到 "+cards.length+" 条符合条件的日程（"+title+"）","cards",cards.length,context);
+  let lead="找到 "+cards.length+" 条符合条件的日程";
+  if(v.rows.flat().includes("compare")&&!v.facets.month&&!v.facets.day&&plan.dates){
+    const months=V.buckets(chosen,"month",plan.dates);
+    if(months.length===2){
+      const [[a,x],[b,y]]=months;
+      lead=(x===y?"两个月各有 "+x+" 项":viewLabel("month",x>y?a:b)+"多 "+Math.abs(x-y)+" 项")+"，合计 "+cards.length+" 条";
+    }
+  }
+  const box=assistantBlock(lead+"（"+title+"）","cards",cards.length,context);
   // aiTrack freezes display order. Keep the full lookup policy separate.
   turn.frame.viewRows=v.rows;
   if(tags.length)turn.frame.plan={...plan,ids:new Set(cards.map(e=>e.id)),fixedSet:cards.map(e=>e.id)};
@@ -11945,7 +12026,7 @@ function viewDraw(v,events){
   if(tags.length){
     const chips=aiEl("div","ai-tools");
     for(const [axis,val] of Object.entries(v.facets))chips.append(button(V.axes[axis]+" "+val+" ×",()=>setFacet(axis,val)));
-    chips.append(button("查看全部",()=>{v.facets={};v.month=null;repaint();}));
+    chips.append(button("查看全部",()=>{v.facets={};v.month=null;v.priceFilter=null;repaint();}));
     root.append(chips);
   }
   const meta=(el,txt)=>el.append(aiEl("div","ai-meta",txt));
@@ -12064,7 +12145,8 @@ function viewDraw(v,events){
     meta(el,"点选可筛选，再点取消"+(v.facets[axis]?" · 图中保留本维度全部选项":""));
   }
   function budget(el){
-    meta(el,"按每张卡的日期计一次，单位为元。只试算，不取消订阅。金额不保存。");
+    if(v.priceFilter)meta(el,"点「查看全部」后可修改单价。");
+    meta(el,"按每张卡的日期计一次，单位为元。只试算，不取消订阅。默认不保存金额。");
     if(!chosen.length){meta(el,"当前没有可试算的日程。");return;}
     const report=aiEl("div","iv-report"),items=chosen.map(i=>({id:i.ev.id,day:i.day}));
     report.setAttribute("aria-live","polite");el.append(report);
@@ -12087,12 +12169,12 @@ function viewDraw(v,events){
     for(const {ev,day} of chosen){
       let entry=v.prices.get(ev.id);
       if(!entry||entry.day!==day||entry.title!==ev.title){
-        entry={value:"",skip:false,title:ev.title,day};v.prices.set(ev.id,entry);
+        entry={value:ruleFor(ev).price??"",skip:false,title:ev.title,day};v.prices.set(ev.id,entry);
       }
       const row=aiEl("div","iv-price"),name=aiEl("div","",ev.title);
       name.append(aiEl("small","ai-meta",day));
       const field=aiEl("input"),skip=aiEl("input"),label=aiEl("label");
-      field.inputMode="decimal";field.placeholder="金额";field.value=entry.value;
+      field.readOnly=!!v.priceFilter;field.inputMode="decimal";field.placeholder="金额";field.value=entry.value;
       field.setAttribute("aria-label",ev.title+" "+day+" 金额（元）");
       field.autocomplete="off";skip.type="checkbox";skip.checked=entry.skip;
       skip.setAttribute("aria-label",ev.title+" "+day+" 试算不续费");
@@ -12107,6 +12189,30 @@ function viewDraw(v,events){
       row.append(name,field,label);el.append(row);
     }
     update();
+    const action=button("为续费项安排提醒",()=>{
+      const targets=chosen.map(i=>i.ev).filter(e=>!isArchived(e)&&!v.prices.get(e.id)?.skip);
+      if(!targets.length){turn.status.textContent="没有待提醒的主页日程。";return;}
+      taskPanel(el,targets,"remind",turn.task?.days,turn);
+    });
+    const retain=aiEl("details","iv-rules");
+    retain.append(aiEl("summary","ai-meta","本机价格设置"),aiEl("p","ai-meta","只保存当前范围已填的金额，以后试算时自动填入。价格不会同步，请核对变化。"),
+      button("记住已填价格",()=>{
+        const next=new Map(taskRules);
+        let count=0;
+        for(const {ev} of chosen){
+          const price=v.prices.get(ev.id)?.value.trim();
+          if(!price)continue;
+          if(!Number.isSafeInteger(V.cents(price))){turn.status.textContent="请先更正无效金额。";return;}
+          const old=taskRules.get(ev.id);
+          next.set(ev.id,{...(old?.title===ev.title?old:{}),title:ev.title,price});count++;
+        }
+        if(!count){turn.status.textContent="没有已填价格。";return;}
+        if(rememberRules(next)){
+          for(const [id,r] of taskSession)if(next.has(id))r.price=next.get(id).price;
+          turn.status.textContent="已在本机记住 "+count+" 项价格。";showRules(retain);
+        }
+      }),button("查看或移除","btn",()=>showRules(retain)));
+    el.append(action,retain);
   }
   function component(id){
     const el=aiEl("section","iv-part");
@@ -12210,6 +12316,7 @@ function viewShelf(){
   let shelf=document.getElementById("ivShelf");
   if(!shelf){shelf=aiEl("div","iv-shelf");shelf.id="ivShelf";aiWelcome.append(shelf);}
   shelf.replaceChildren();
+  if(taskRules.size)shelf.append(aiButton("管理本机分类、别名和价格","btn",()=>showRules(shelf)));
   let saved;
   try{saved=viewLoad();}catch{shelf.textContent="本机工具暂时无法读取，原记录已保留。";return;}
   if(saved.length)shelf.append(aiEl("b","","常用工具 · 本机"));
@@ -12289,11 +12396,20 @@ function aiExplore(parent,context){
   const turn=aiTurn,criteria=context.matchPlan,items=context.cards;
   const tools=aiEl("div","ai-tools"),editor=aiEl("div","ai-adjust ai-conditions"),selection=aiEl("div","ai-move");
   const update=patch=>{
+    if(turn.studio&&patch.presentation==="count"){
+      const plan={...criteria,presentation:"count",answer:""};
+      if(Object.keys(turn.studio.facets).length||turn.studio.priceFilter){
+        plan.ids=new Set(items.map(e=>e.id));plan.fixedSet=[...plan.ids];plan.summary=context.plan.summary;
+      }
+      turn.studio=null;turn.plain=true;
+      aiQueryCards(aiSnapshotPlan(plan,items),false,plan);
+      return;
+    }
     if(turn.studio&&patch.presentation){
       const v=turn.studio;
       const rows=v.rows.map(row=>row.map(id=>["list","timeline"].includes(id)?(patch.presentation==="agenda"?"timeline":"list"):id));
       if(!rows.flat().some(id=>["list","timeline"].includes(id))&&patch.presentation!=="count")rows.push([patch.presentation==="agenda"?"timeline":"list"]);
-      if(patch.presentation==="count"&&!rows.flat().includes("total"))rows.unshift(["total"]);
+
       if(!viewChange(v,V.layout(rows))){turn.status.textContent="组件数量已满，请先移除一个组件。";return;}
     }
     if(Object.keys(patch).every(k=>k==="presentation"||k==="sort")){
@@ -12386,6 +12502,192 @@ function aiExplore(parent,context){
   }));
   parent.prepend(tools,editor,selection);
 }
+// Device-only rules. Never put these fields into cards, topics or prompts.
+const taskKey="schedule-cards-local-rules-v1";
+let taskSession=new Map(),taskRules=new Map(),taskRaw=null;
+function readRules(){
+  try{
+    taskRaw=localStorage.getItem(taskKey);
+    const rows=JSON.parse(taskRaw||"[]");
+    if(!Array.isArray(rows))throw Error();
+    taskRules=new Map(rows);
+  }catch{taskRaw=undefined;taskRules=new Map();}
+}
+readRules();
+function ruleFor(e){
+  const data=taskSession.get(e.id)||taskRules.get(e.id);
+  return data?.title===e.title?data:{};
+}
+function subscriptionOf(e){
+  return ruleFor(e).category||ScheduleAI.subscriptionKind(e);
+}
+function rememberRules(next){
+  try{
+    if(taskRaw===undefined||localStorage.getItem(taskKey)!==taskRaw)throw Error();
+    const raw=JSON.stringify([...next]);
+    localStorage.setItem(taskKey,raw);
+    taskRaw=raw;taskRules=next;return true;
+  }catch{aiStatus.textContent="本机规则未保存，请检查存储或刷新后重试。";return false;}
+}
+function ruleControls(parent,context){
+  const turn=aiTurn,p=context.matchPlan||context.plan;
+  if(!p||!context.cards||p.answer)return;
+  const subscription=p.category==="subscription";
+  const scope=subscription?aiResultEvents({...p,category:""},today()).filter(e=>!turn.studio||V.filter(viewData([e]),turn.studio.facets).length):context.cards;
+  const candidates=subscription?scope.filter(e=>subscriptionOf(e)==="maybe"):[];
+  const rows=[...new Set([...candidates,...context.cards,...scope.filter(e=>ruleFor(e).category==="no")])];
+  if(!rows.length)return;
+  const area=aiEl("details","iv-part iv-rules"),title=aiEl("summary","ai-meta",candidates.length?"另有 "+candidates.length+" 项可能相关，未计入 · 核对":"分类与别名");
+  area.append(title);parent.append(area);
+  const stamp=viewStamp();
+  area.ontoggle=()=>{
+    if(!area.open||area.childElementCount>1||turn!==aiTurn)return;
+    const label=aiEl("p","ai-meta","分类和别名默认仅本次对话有效。记住后仅存此浏览器，不同步。清空别名并选自动可移除规则。");
+    const pick=aiEl("select"),alias=aiEl("input"),category=aiEl("select"),save=aiEl("div","ai-tools");
+    pick.setAttribute("aria-label","核对卡片");alias.setAttribute("aria-label","本机别名");alias.placeholder="本机别名（可选）";alias.maxLength=60;
+    category.setAttribute("aria-label","订阅归属");
+    rows.forEach((e,i)=>pick.add(new Option([e.title,e.date,e.time,e.group].filter(Boolean).join(" · "),String(i))));
+    for(const [key,name] of [["","自动判断"],["yes","属于订阅"],["no","不属于订阅"]])category.add(new Option(name,key));
+    const current=()=>rows[pick.selectedIndex];
+    function load(){
+      const e=current(),r=ruleFor(e);
+      alias.value=r.alias||"";category.value=r.category||"";
+      info.textContent=e.title+" · "+e.date+(e.time?" "+e.time:"")+" · "+({yes:"已纳入订阅",no:"未纳入订阅",maybe:"待核对"})[subscriptionOf(e)]+(taskRules.has(e.id)?" · 已有本机设置":"");
+    }
+    const info=aiEl("p","ai-meta");
+    pick.onchange=load;load();
+    function apply(keep){
+      if(turn!==aiTurn||aiPending||stamp!==viewStamp()){aiStatus.textContent="请重新查询并核对。";return;}
+      const e=current(),rule={...ruleFor(e),title:e.title,category:category.value,alias:alias.value.trim()};
+      if(keep){
+        const next=new Map(taskRules);
+        if(rule.alias||rule.category||rule.price!=null)next.set(e.id,rule);else next.delete(e.id);
+        if(!rememberRules(next))return;
+        taskSession.delete(e.id);
+      }else taskSession.set(e.id,rule);
+      if(turn.studio)viewReload(turn.studio);else aiRefreshResults(p,turn);
+    }
+    save.append(aiButton("仅本次应用","btn",()=>apply(false)),aiButton("记在本机","btn",()=>apply(true)));
+    if(taskRules.size||taskSession.size)save.append(aiButton("管理已记住的内容","btn",()=>showRules(area)));
+    area.append(label,pick,info,category,alias,save);
+  };
+}
+function showRules(host){
+  host.querySelector(".iv-manage")?.remove();
+  const box=aiEl("div","iv-part iv-manage");
+  host.append(box);
+  for(const [id,r] of taskRules){
+    const line=aiEl("div","iv-price");
+    const description=id===null?"默认提前 "+r.lead+" 天":[r.title,r.alias&&"别名 "+r.alias,r.category==="yes"?"订阅":r.category==="no"?"非订阅":"",r.price!=null?"¥"+r.price:""].filter(Boolean).join(" · ");
+    line.append(aiEl("div","",description),aiButton("移除","btn",()=>{
+      const next=new Map(taskRules);next.delete(id);
+      if(rememberRules(next)){taskSession.delete(id);line.replaceChildren(aiEl("p","ai-meta","已移除，重新查询后生效。"));}
+    }));box.append(line);
+  }
+  if(!taskRules.size)box.textContent="没有已保存的本机规则。";
+}
+// All writes start from the current visible identities. A model cannot supply IDs.
+function taskPanel(host,events,kind,days,turn=aiTurn){
+  if(aiPending||turn!==aiTurn||!srAssistant)return;
+  const cards=events.filter(e=>!isArchived(e));
+  const stamp=viewStamp(),active=liveEvents().filter(e=>!isArchived(e));
+  const identities=new Set(active);
+  if(!cards.length||cards.some(e=>!identities.has(e))){turn.status.textContent="请重新选择主页日程。";return;}
+  const move=kind==="move",study=kind==="study";
+  const panel=aiEl("div","iv-part iv-task"),controls=aiEl("div","ai-tools"),list=aiEl("div"),output=aiEl("div");
+  turn.widgets.querySelectorAll(".iv-task").forEach(el=>el.remove());
+  const heading=move?"批量改期":study?"安排复习":"提前提醒";
+  panel.append(aiEl("b","iv-title",heading),aiEl("p","ai-meta",move?"仅修改日期，保留原时刻和计数方式。":"生成独立日程，核对后保存。不会触发系统通知。"));
+  const extras=aiEl("details","iv-rules");
+  extras.append(aiEl("summary","ai-meta","时刻、优先顺序与日期限制"));
+  function field(label,value,type="number"){
+    const wrap=aiEl("label","ai-meta",label),input=aiEl("input");
+    input.type=type;input.value=value;input.setAttribute("aria-label",label);
+    if(type==="number"){input.min="0";input.max="3650";input.inputMode="numeric";}
+    wrap.append(input);
+    const advanced=study&&["安排时刻（可选）","每天最多安排","跳过日期（多个 YYYY-MM-DD 用空格分开）"].includes(label);
+    (advanced?extras:panel).append(wrap);return input;
+  }
+  let direction=days<0?"early":"late";
+  if(move)aiSelect(panel,"改期方向",[["late","延后"],["early","提前"]],direction,x=>{direction=x;paint();});
+  const preferred=taskRules.get(null)?.lead;
+  const amount=field(move?"移动天数":study?"最后一次复习提前天数":"提前天数",Math.abs(days??(move||study?1:preferred??3)));
+  if(kind==="remind"){
+    const remember=aiButton("将当前天数设为本机默认","btn",()=>{
+      if(!Number.isInteger(amount.valueAsNumber)||amount.valueAsNumber<0||amount.valueAsNumber>3650){
+        error.textContent="请先填写 0 至 3650 的整数。";return;
+      }
+      if(rememberRules(new Map(taskRules).set(null,{lead:amount.valueAsNumber})))remember.textContent="已记住提前 "+amount.value+" 天";
+    });
+    panel.append(remember);
+  }
+  const time=move?null:field("安排时刻（可选）","","time");
+  const rounds=study?field("每项复习次数",2):null,limit=study?field("每天最多安排",1):null;
+  const blocked=study?field("跳过日期（多个 YYYY-MM-DD 用空格分开）","","text"):null;
+  function check(parent,name,on){
+    const wrap=aiEl("div","iv-price"),label=aiEl("label"),input=aiEl("input");
+    input.type="checkbox";input.checked=on;label.append(input,document.createTextNode(name));wrap.append(label);parent.append(wrap);return input;
+  }
+  const avoid=study&&check(panel,"避开已有日程的日期",true);
+  const chosen=cards.map(e=>({e,input:check(list,[e.title,e.date,e.time].filter(Boolean).join(" · "),true)}));
+  if(study){
+    const priority=cards.map((e,i)=>[String(i),e.title+" · "+e.date]);
+    panel.append(extras);
+    aiSelect(extras,"优先安排",priority,"0",value=>{
+      chosen.sort((a,b)=>Number(b.e===cards[+value])-Number(a.e===cards[+value]));paint();
+    });
+  }
+  const summary=aiEl("p","ai-meta"),error=aiEl("p","ai-reply-state");
+  summary.setAttribute("aria-live","polite");error.setAttribute("role","alert");
+  panel.append(list,summary,output,error,controls);
+  const current=()=>{
+    const live=new Set(liveEvents());
+    return turn===aiTurn&&srAssistant&&!aiPending&&panel.isConnected&&stamp===viewStamp()&&cards.every(e=>live.has(e)&&!isArchived(e));
+  };
+  const stale=()=>{error.textContent="日程或日期已变化，请重新查询并核对。";};
+  function paint(){
+    output.replaceChildren();controls.replaceChildren();error.textContent=summary.textContent="";
+    controls.append(aiButton("取消安排","btn",()=>panel.remove()));
+    const selected=chosen.filter(x=>x.input.checked).map(x=>x.e);
+    if(!selected.length){summary.textContent="请至少选择一条日程。";return;}
+    const exclude=blocked?.value.trim().split(/[\s,，、]+/).filter(Boolean)||[];
+    if(exclude.some(s=>!/^\d{4}-\d\d-\d\d$/.test(s)||!parseYMD(s)||ymd(parseYMD(s))!==s)){error.textContent="请核对跳过的日期。";return;}
+    let rows;
+    try{
+      rows=V.arrange(selected,active,{kind,today:ymd(today()),amount:amount.valueAsNumber*(move&&direction==="early"?-1:1),
+        time:time?.value,rounds:rounds?.valueAsNumber,limit:limit?.valueAsNumber,avoid:avoid?.checked,blocked:exclude});
+    }catch(e){error.textContent=e.message;return;}
+    const valid=rows.filter(r=>!r.error);
+    summary.textContent="可"+(move?"改期":"生成")+" "+valid.length+" 项"+(rows.length===valid.length?"。":"，未纳入 "+(rows.length-valid.length)+" 项。");
+    if(study)summary.textContent+="每天最多 "+limit.value+" 次，按优先顺序从考前倒排。";
+    for(const row of rows){
+      const line=aiEl("div","ai-meta");
+      line.append(aiEl("strong","",row.title),aiEl("div","",[row.from+" → "+row.date,row.time,row.error||row.conflict].filter(Boolean).join(" · ")));
+      output.append(line);
+    }
+    if(!valid.length||move&&valid.length!==rows.length)return;
+    const submit=aiButton(move?"确认改期 "+valid.length+" 条":"核对 "+valid.length+" 条草稿","btn primary",()=>{
+      if(!current()){stale();return;}
+      if(!move){
+        const versions=new Map(cards.map(e=>[e.id,e.updatedAt]));
+        const drafts=valid.map(r=>({...assistantDraft(r.title,r.date,r.title),time:r.time,sourceId:r.id,sourceVersion:versions.get(r.id)}));
+        aiStartTurn(heading+" · 核对草稿");assistantState={};aiShowDrafts(drafts);return;
+      }
+      const dates=new Map(valid.map(r=>[r.id,r.date]));
+      const now=Date.now();
+      if(!commitSchedules(()=>{for(const ev of selected)updateSchedule(ev,{date:dates.get(ev.id)},Math.max(now,(ev.updatedAt||0)+1));},m=>error.textContent=m))return;
+      render();
+      assistantState={};
+      turn.studio=null;
+      const box=assistantBlock("已改期 "+selected.length+" 条"+aiStorageNote(),"action");
+      assistantShowCards(box,selected,[],null,true);
+    });
+    controls.prepend(submit);
+  }
+  panel.addEventListener("input",paint);
+  panel.addEventListener("change",paint);
+  host.append(panel);paint();panel.scrollIntoView({block:"nearest"});
+}
 function aiMoveControls(box,selected,items){
   const controls=aiEl("div","ai-move"),panel=aiEl("div","ai-adjust");
   const move=aiButton("移动所选（0）","btn",()=>{panel.hidden=!panel.hidden;aiFollowScroll(true);});
@@ -12406,6 +12708,15 @@ function aiMoveControls(box,selected,items){
     }catch(error){aiStatus.textContent=error.message;}
   }));
   controls.append(move,panel);box.append(controls);
+  const turn=aiTurn,tools=aiEl("div","ai-tools");
+  for(const [id,label] of [["move","批量改期"],["remind","提前提醒"],["study","安排复习"]]){
+    tools.append(aiButton(label,"btn",()=>{
+      const target=items.filter(e=>selected.has(e.id));
+      if(!target.length||target.some(e=>versions.get(e)!==e.updatedAt)){turn.status.textContent="请先勾选当前有效的日程。";return;}
+      taskPanel(box,target,id,undefined,turn);
+    }));
+  }
+  box.append(tools);
 }
 function aiResultActions(parent,context,outcome,count){
   if(outcome === "filter") return;
@@ -12437,6 +12748,15 @@ function aiResultActions(parent,context,outcome,count){
     }
   }
   if(actions.childElementCount) parent.append(actions);
+  if(["cards","subscriptions"].includes(outcome))ruleControls(parent,context);
+  const turn=aiTurn,task=turn.task;
+  if(task&&context.cards?.some(e=>!isArchived(e))){
+    const target=context.cards.filter(e=>!isArchived(e));
+    const initial=viewStamp();
+    const button=aiButton(({move:"预览批量改期",study:"安排复习",remind:"提前提醒"})[task.kind],"btn",()=>{if(initial!==viewStamp()){turn.status.textContent="请重新查询并核对。";return;}taskPanel(parent,target,task.kind,task.days,turn);});
+    parent.prepend(button);
+    turn.openTask=()=>{if(button.isConnected&&!(task.kind==="remind"&&turn.studio?.rows.flat().includes("budget")))button.click();};
+  }
 }
 function aiMatchedContext(cards,summary,matchPlan){
   const plan = {ids:new Set(cards.map(ev=>ev.id)),terms:[],excludeTerms:matchPlan?.excludeTerms,
@@ -12513,7 +12833,7 @@ function aiPresentDays(cards,plan,context){
   const interval=plan.dates?.join(" 至 ")||"当前范围";
   const busiest = [...days].filter(([,list])=>list.length === peak);
   const summary = !cards.length ? interval + " 没有符合条件的日程" : kind === "busy" ?
-    busiest.map(([day])=>day).join("、") + "的安排最多，各有 " + peak + " 条日程" :
+    busiest.map(([day])=>day).join("、") + "的安排最多，各有 " + peak + " 条日程（按记录数量，未比较占用时长）" :
     interval + " 有 " + cards.length + " 条日程，分布在 " + days.size + " 天";
   const box = assistantBlock(summary,kind,cards.length,context);
   const rows = kind === "busy" ? busiest : days;
@@ -12524,7 +12844,7 @@ function aiPresentDays(cards,plan,context){
 function aiQueryCards(plan, filter, matchPlan){
   const all=aiResultEvents(plan,today()),cards=aiVisible(all,plan);
   const context={intent:filter?"filter":"query",plan,matchPlan,cards,all};
-  if(!filter&&V&&(aiTurn.layout||aiTurn.studio||(!aiTurn.layoutFailed&&matchPlan?.tool==="refine"&&aiTurn.previousView?.events&&matchPlan.parents?.[0]===aiFrames.at(-1)?.number))){
+  if(!filter&&V&&(aiTurn.layout||aiTurn.studio||(!aiTurn.plain&&!aiTurn.layoutFailed&&matchPlan?.tool==="refine"&&aiTurn.previousView?.events&&matchPlan.parents?.[0]===aiFrames.at(-1)?.number))){
     const prior=aiTurn.studio||((matchPlan?.tool==="refine"&&matchPlan.parents?.[0]===aiFrames.at(-1)?.number)?aiTurn.previousView:null);
     const criteria=matchPlan||plan;
     const next=viewState(aiTurn.layout||prior.rows,criteria,prior);
@@ -12549,7 +12869,13 @@ function aiQueryCards(plan, filter, matchPlan){
     counting ? "符合条件的日程共有 " + cards.length + " 条（" + plan.summary + "）" :
     cards.length ? "找到 " + cards.length + " 条符合条件的日程（" + plan.summary + "）" :
     "没有找到符合条件的日程（" + plan.summary + "）",filter ? "filter" : "cards",cards.length,context);
-  if(cards.length) assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
+  if(cards.length){
+    const show=()=>assistantShowCards(box,cards,plan.terms.map(t=>t.toLowerCase()),null,true);
+    if(counting){
+      const reveal=aiButton("查看明细","btn",()=>{reveal.remove();show();});
+      box.append(reveal);
+    }else show();
+  }
   if(filter)aiFilterAction(box,context.plan);
   if(aiTurn.layoutFailed)aiTurn.status.textContent="无法使用这次布局，已切换为清单。";
 }
@@ -12666,6 +12992,11 @@ async function aiResolve(data,source,base,local,controller){
 }
 async function aiExecuteRead(read,source,base,controller){
   const pair=V?.pair(ScheduleAI.norm(source).replace(/「[^」]*」|“[^”]*”/g," "),base);
+  const job=aiTurn.task;
+  if(job?.phrase){
+    source=source.replace(job.phrase," ");
+    if(read.windowText&&ScheduleAI.norm(job.phrase).includes(ScheduleAI.norm(read.windowText)))read={...read,windowText:undefined};
+  }
   let input=source;
   if(pair&&["search","refine"].includes(read.tool)&&!read.answer){
     const norm=ScheduleAI.norm(source);
@@ -12673,26 +13004,20 @@ async function aiExecuteRead(read,source,base,controller){
       throw new ScheduleAI.InterpretationError("window");
     input=norm.replace(pair.word,"");
     read={...read,windowText:undefined};
-    aiTurn.layout||=[["compare"],["list"]];
+
   }
   const {plan,filter}=ScheduleDialogue.prepare(read,input,base,aiQueryGroups(),aiFrames);
   if(pair&&input!==source){
     Object.assign(plan,{dates:pair.dates,windowText:pair.word,duration:null,input:source});
     plan.summary=ScheduleAI.querySummary(plan);
   }
-  const task=V?.goal?.(source,read);
-  if(task&&!filter&&!plan.answer){
-    plan.presentation="list";
-    let layout=aiTurn.layout||[["compare"],["list"]];
-    const keys=layout.flat();
-    if(!keys.includes("compare")&&!keys.includes("bars.month"))layout=[["compare"],...layout];
-    if(task==="budget"&&!keys.includes("budget")){
-      const i=layout.findIndex(row=>row.includes("compare")||row.includes("bars.month"));
-      layout=[...layout.slice(0,i+1),["budget"],...layout.slice(i+1)];
-    }
-    if(!keys.includes("list")&&!keys.includes("timeline"))layout=[...layout,["list"]];
-    aiTurn.layout=V.layout(layout)||(task==="budget"?[["compare"],["budget"],["list"]]:[["compare"],["list"]]);
-    aiTurn.goal=task;
+  if(V&&!filter&&!plan.answer){
+    const choice=V.decide(source,{...read,category:plan.category},aiTurn.layout,pair);
+    aiTurn.layout=choice.rows;
+    aiTurn.goal=choice.task;
+    aiTurn.plain=choice.plain;
+    if(choice.count)plan.presentation="count";
+    else if(choice.task)plan.presentation="list";
   }
   await aiRunRead(plan,filter,source,base,controller);
 }
@@ -12751,6 +13076,11 @@ async function aiRunRead(plan,filter,source,base,controller){
 }
 async function aiExecutePlan(data,source,base,controller){
   if(!data||typeof data!=="object"||Array.isArray(data))throw new ScheduleAI.InterpretationError("intent");
+  const job=V?.workflow(source);
+  if(job){
+    if(!data.read||data.operation||data.events||data.read.answer||data.read.view==="filter")throw new ScheduleAI.InterpretationError("intent");
+    aiTurn.task=job;
+  }
   if((data.events||data.intent==="create"||["change","group"].includes(data.operation?.kind))&&V?.hypothesis?.(source)){
     aiPublish("试算不会改动日程。请先查询要比较的卡片，再从组合视图添加金额试算。","clarify");
     return;
@@ -12829,11 +13159,28 @@ aiRun.addEventListener("click",async function(){
   if(!source){ aiStatus.textContent = "请输入消息"; aiText.focus(); return; }
   if(!window.ScheduleAI || !window.ScheduleDialogue){ aiStatus.textContent = "请刷新网页后重试。"; return; }
   const base = ymd(today()), connected = aiKey && location.protocol !== "file:";
+  const selected=assistantState.selected;
+  const priorDrafts=aiTurn?.outcome==="draft"?aiTurn.drafts:null;
   const turn=aiStartTurn(source),history=aiHistory.slice(-6);
   aiHidePrevious();
   aiText.value=aiStatus.textContent="";
   aiFitInput();
   if(matchMedia("(pointer:coarse)").matches)aiText.blur();
+  const change=/^第([零一二两三四五六七八九十\d]+)[个条项张]改成提前([零一二两三四五六七八九十\d]+)天[。！!]?$/.exec(source);
+  if(change&&priorDrafts?.some(d=>d.sourceId)){
+    const i=ScheduleAI.integer(change[1])-1,n=ScheduleAI.integer(change[2]),draft=priorDrafts[i];
+    const origin=liveEvents().find(e=>e.id===draft?.sourceId);
+    if(!origin||!taskSourceValid(draft)||!(n>=0&&n<=3650)||V.shift(origin.date,-n)<base){
+      aiPublish("请核对草稿序号、原日程和提前天数。","clarify");return;
+    }
+    aiShowDrafts(priorDrafts.map((d,j)=>j===i?{...d,date:V.shift(origin.date,-n)}:{...d}));
+    return;
+  }
+  if(continueScenario(turn,source,selected))return;
+  if(!connected&&V&&/^(?:不看(?:花费|金额|费用)[，,]?)?只(?:查|看)(?:会员|订阅)(?:数量|续费金额|费用|金额)[。？?]?$/.test(source)){
+    await aiExecuteRead({tool:"search",presentation:"list",category:"subscription"},source,base,null);
+    return;
+  }
   if(!connected){
     try{
       const {local,bare}=aiOffline(source,base);
@@ -12850,7 +13197,7 @@ aiRun.addEventListener("click",async function(){
   const controller=aiBegin("");
   try{
     aiProgress("正在理解你的问题…");
-    const request={uiVersion:V?1:undefined,scenario:!!V?.scenario,previewStream:V&&/图表|分布|日历|趋势|对比|比较|分析|界面|可视化|统计图|柱状图|折线图|占比|热力图|时间轴/.test(source),currentRows:turn.previousView?.rows,text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history,
+    const request={taskViews:!!V?.workflow,uiVersion:V?1:undefined,scenario:!!V?.scenario,previewStream:V&&/图表|分布|日历|趋势|对比|比较|分析|界面|可视化|统计图|柱状图|折线图|占比|热力图|时间轴/.test(source),currentRows:turn.previousView?.rows,text:source,context:assistantFlags(),queryContext:assistantQueryContext(),history,
       topics:ScheduleDialogue.describe(aiFrames)};
     try{
       const data=await aiRequest("plan",request,controller);
@@ -12896,6 +13243,7 @@ aiRun.addEventListener("click",async function(){
     }
   }finally{
     aiFinish(controller);
+    if(turn===aiTurn)turn.openTask?.();
     if(turn===aiTurn&&turn.previousView?.events&&!turn.studio&&(!turn.summary||turn.outcome==="clarify")){
       turn.widgets.append(aiButton("恢复上次界面","btn",()=>{
         if(aiPending||aiTurn!==turn)return;
@@ -12924,12 +13272,20 @@ function aiDraftKey(draft){
   return JSON.stringify([ScheduleAI.norm(draft.title || ""), draft.date, draft.time || ""]);
 }
 function aiStorageNote(){return sync.on?"（已存本机，云端同步状态请查看同步面板）":"（已存本机）";}
+function taskSourceValid(draft){
+  if(!draft.sourceId)return true;
+  const ev=liveEvents().find(e=>e.id===draft.sourceId);
+  return ev&&!isArchived(ev)&&ev.updatedAt===draft.sourceVersion;
+}
 function aiSaveDrafts(drafts){
   if(!srAssistant || aiPending || !drafts.length) return;
   var groups = allGroups();
   if(drafts.some(function(d){ return d.groupIssue || (d.group && !validGroupName(d.group)) || (d.group && !d.createGroup && !groups.includes(d.group)); })){
     aiStatus.textContent = "分组需要核对，请重新识别或在表单中选择分组。";
     return;
+  }
+  if(!drafts.every(taskSourceValid)){
+    aiStatus.textContent="原日程已经变化，请重新核对后生成。";return;
   }
   const existing=new Set(liveEvents().map(aiDraftKey)),now=Date.now(),saved=[];
   const fresh=drafts.filter(d=>{
@@ -12969,6 +13325,7 @@ function aiApplyDraft(draft){
     const box = assistantBlock("已保存「" + created.title + "」"+aiStorageNote(),"action",1);
     assistantShowCards(box,[created],[],null,true);
   };
+  aiFormOnSave.source=draft;
   fTitle.value = fields.title;
   fitTextarea(fTitle);
   form.querySelector('input[name="mode"][value="' + fields.mode + '"]').checked = true;
@@ -13143,14 +13500,14 @@ function aiMatches(ev, t, plan){
   if(plan.ids && !plan.ids.has(ev.id)) return false;
   if(plan.excludeTerms?.length && plan.excludeTerms.some(term=>ScheduleAI.norm(ev.title || "").includes(term))) return false;
   if(plan.literal && !plan.terms.every(t=>ScheduleAI.norm(ev.title).includes(ScheduleAI.norm(t))))return false;
-  if(plan.category === "subscription" && !ScheduleAI.isSubscription(ev)) return false;
+  if(plan.category === "subscription" && subscriptionOf(ev)!=="yes") return false;
   var archived = isArchived(ev);
   if((plan.scope === "active" && archived) || (plan.scope === "archived" && !archived)) return false;
   if(plan.pinned && !isPinned(ev) || plan.unpinned && isPinned(ev)) return false;
   if(plan.group && (ev.group || "").trim() !== plan.group) return false;
 
   if(plan.birthday ? !ScheduleAI.matchesBirthday(ev,plan.birthday) :
-     !assistantMatch(plan.group ? {title:ev.title,note:ev.note} : ev,plan.terms)) return false;
+     !assistantMatch({title:ev.title,note:ev.note,group:plan.group?"":ev.group,alias:ruleFor(ev).alias},plan.terms)) return false;
   var base = archived ? arDay(ev) : t;
   var r = resolve(ev, base);
   if(plan.dates && (!r || ymd(r.date) < plan.dates[0] || ymd(r.date) > plan.dates[1])) return false;

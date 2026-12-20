@@ -1,9 +1,9 @@
 /* Pure UI contract. The model chooses arrangement only. No markup, selectors,
    commands, numerical answers or card data are accepted in a layout. */
 (function(root,factory){
-  if(typeof module==="object"&&module.exports)module.exports=factory();
-  else root.ScheduleViews=factory();
-})(globalThis,function(){
+  if(typeof module==="object"&&module.exports)module.exports=factory(require('./schedule-ai.js'));
+  else root.ScheduleViews=factory(root.ScheduleAI);
+})(globalThis,function(A){
   "use strict";
   const names={total:"日程数量",next:"最近日程",peak:"最忙日期",calendar:"日历",week:"按日期",timeline:"时间轴",
     list:"日程清单",range:"时间范围",compare:"月份对比",create:"安排日程",actions:"选择卡片",summary:"分布摘要",budget:"金额试算"};
@@ -96,6 +96,7 @@
   }
   // Preview only complete allow-listed rows. Never execute a partial plan.
   function preview(raw){
+    if(earlyRead(raw))raw=raw.replace(/^\s*\{\s*"read"\s*:\s*\{[^{}]{1,1800}\}\s*,/,"{");
     const start=/^\s*\{\s*"rows"\s*:\s*\[/.exec(raw);
     if(!start)return null;
     const result=[];
@@ -109,7 +110,8 @@
     }
     return layout(result);
   }
-  async function readStream(body,progress){
+  async function readStream(body,progress,partial){
+    let shown=false;
     const reader=body.getReader(),decoder=new TextDecoder();
     let buf="",raw="",count=0,finish="",done=false;
     function line(s){
@@ -122,6 +124,7 @@
         raw+=chunk;
         if(raw.length>65536)throw Error();
         if(raw.length<=2000){
+          if(!shown&&partial){const q=earlyRead(raw);if(q){shown=true;partial(q);}}
           const rows=preview(raw);
           if(rows&&rows.length>count){count=rows.length;progress(rows);}
         }
@@ -181,11 +184,87 @@
   }
   function goal(source,read){
     if(!read||!["search","refine","resume"].includes(read.tool)||read.answer||read.view==="filter")return "";
+    if(A?.presentationRequest(source).hideMoney)return "";
     const question=String(source).replace(/「[^」]*」|“[^”]*”/g,"");
     if(read.category!=="subscription"&&!/会员|续费|订阅/.test(question))return "";
     if(/(?:不看|不要|不用|无需|不想|别|去掉|排除).{0,5}(金额|费用|价格|开销|续费|试算)/.test(question))return "";
     if(/金额|费用|价格|花销|开销|预算|多少钱|省多少|花多少|最贵|多贵|花费|试算/.test(question))return "budget";
     return /压力|负担/.test(question)?"choice":"";
   }
-  return {scenario,cents,goal,hypothesis,preview,readStream,layout,edit,buckets,filter,key,months,shift,pair,names,axes};
+  // Model choices may propose a task, never targets or calculated dates.
+  function arrange(cards,others,options){
+    const {kind,amount,today,rounds=1,limit=1,avoid=false,blocked=[],time=""}=options;
+    const study=kind==="study",move=kind==="move";
+    if(!["study","move","remind"].includes(kind)||!Number.isInteger(amount)||Math.abs(amount)>3650||
+       (move?!amount:amount<0)||![rounds,limit].every(n=>Number.isInteger(n)&&n>=1&&n<=16))
+      throw Error("请检查天数（最多 3650 天，改期不能为 0）和次数（1 至 16）。");
+    const chosen=new Set(cards.map(e=>e.id));
+    const pool=others.filter(e=>!move||!chosen.has(e.id));
+    const busy=new Set(pool.map(e=>e.date));
+    const occupied=new Map(),used=new Map(),excluded=new Set(blocked),results=[];
+    const mark=e=>{
+      if(!occupied.has(e.date))occupied.set(e.date,[]);
+      occupied.get(e.date).push(e);
+    };
+    pool.forEach(mark);
+    for(const ev of cards){
+      let date=shift(ev.date,move?amount:-amount);
+      for(let i=0;i<(study?rounds:1);i++){
+        if(study){
+          if(date>=ev.date)date=shift(ev.date,-1);
+          while(date>=today&&(excluded.has(date)||(avoid&&busy.has(date))||(used.get(date)||0)>=limit))date=shift(date,-1);
+        }
+        const title=move?ev.title:(study?"复习 · ":"提醒 · ")+ev.title;
+        const at=move?ev.time||"":time;
+        const existing=occupied.get(date)||[];
+        const duplicate=existing.some(x=>A.norm(x.title)===A.norm(title)&&(x.time||"")===at);
+        const error=!move&&title.length>240?"名称过长，请先缩短原日程名称":!/^[1-9]\d{3}-/.test(date)?"日期超出范围":!move&&date<today?"没有可用的未来日期":duplicate?"同名同日同时刻，可能重复":"";
+        const conflict=existing.some(x=>at&&x.time===at)?"同一时刻已有安排":existing.length?"同日另有 "+existing.length+" 项":"";
+        const row={id:ev.id,title,date,time:at,from:ev.date,error,conflict};
+        results.push(row);
+        if(!error){mark(row);used.set(date,(used.get(date)||0)+1);}
+        if(study&&date>=today)date=shift(date,-1);
+      }
+    }
+    return results;
+  }
+  function workflow(source){
+    const text=String(source).replace(/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』/g," ");
+    if(/不要|取消|不必|别再|不想|无需|不用|删除|归档|假如|假设|模拟|试算/.test(text))return null;
+    const shift=/(向后推|向前推|往后推|往前推|往后挪|往前挪|延后|推迟|顺延|提前)\s*([0-9一二三四五六七八九十两零〇]+)\s*天/g;
+    const offsets=[...text.matchAll(shift)];
+    const kind=/复习/.test(text)&&/安排|规划|计划/.test(text)?"study":
+      /提醒/.test(text)&&/提前|安排|设置|创建|添加|生成/.test(text)?"remind":
+      /批量|这批|这些|那几|所有|全部|一起|都|所选|选中/.test(text)&&offsets.length?"move":"";
+    if(!kind||offsets.length>1)return null;
+    const part=offsets[0],n=part?A.integer(part[2]):undefined;
+    if(part&&(!Number.isInteger(n)||n>3650||kind!=="move"&&part[1]!=="提前"))return null;
+    return {kind,days:kind==="move"&&/前/.test(part[1])?-n:n,phrase:part?.[0]};
+  }
+  function earlyRead(raw){
+    const first=/^\s*\{\s*"read"\s*:\s*(\{[^{}]{1,1800}\})\s*,/.exec(raw);
+    if(!first)return;
+    try{const q=JSON.parse(first[1]);if(q.tool==="search"&&!q.answer&&!q.view&&!q.aliases)return q;}catch{}
+  }
+  function decide(source,read,rows,pair){
+    const p=A.presentationRequest(source);
+    const task=goal(source,read);
+    const count=p.count||(!task&&read.presentation==="count"&&!rows);
+    if(count||p.only.has("list")||p.only.has("text"))return {rows:null,count:count||p.only.has("text"),plain:true,task:""};
+    const allowed=id=>!(p.hideList&&["list","timeline"].includes(id)||p.hideMoney&&id==="budget"||
+      p.hideCharts&&(id.includes(".")||["compare","calendar","week"].includes(id)));
+    let parts=(rows||[]).map(row=>row.filter(allowed)).filter(row=>row.length);
+    if(p.only.has("money")&&task==="budget")parts=[["budget"]];
+    const has=(...ids)=>parts.flat().some(id=>ids.includes(id));
+    if((pair&&!parts.length||task)&&!p.hideCharts&&!has("compare","bars.month"))parts.unshift(["compare"]);
+    if(task==="budget"&&!has("budget")){
+      const i=parts.findIndex(r=>r.includes("compare")||r.includes("bars.month"));
+      parts.splice(i+1,0,["budget"]);
+    }
+    if((task||pair&&!rows)&&!p.hideList&&!has("list","timeline"))parts.push(["list"]);
+    if(parts.flat().length>12)parts=task==="budget"?[["budget"]]:p.hideCharts?[["total"]]:[["compare"]];
+    if(parts.flat().join()==="list")parts=[];
+    return {rows:layout(parts),count:p.hideList&&!parts.length,task,plain:p.hideCharts||p.hideList||p.hideMoney};
+  }
+  return {workflow,earlyRead,arrange,decide,scenario,cents,goal,hypothesis,preview,readStream,layout,edit,buckets,filter,key,months,shift,pair,names,axes};
 });
