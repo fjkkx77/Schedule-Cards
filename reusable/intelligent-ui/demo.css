@@ -1,0 +1,22 @@
+:root{font:100%/1.55 system-ui,sans-serif;background:#f4f6f8;color:#162c35;--accent:#086452}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:52rem;margin:auto;padding:clamp(.8rem,4vw,2rem);overflow-wrap:anywhere}
+header span,small{font-size:.85rem;color:var(--accent);font-weight:600}
+h1,h2,p{margin:.4rem 0}
+h1{font-size:clamp(1.55rem,5vw,2rem)}
+h2{font-size:1rem}
+p{color:#475c62}
+nav,.action,.iui-row{display:flex;flex-wrap:wrap;gap:.55rem;margin:1rem 0}
+.iui-row{align-items:stretch;margin:.6rem 0}
+section{background:white;min-width:0;border-radius:1rem;padding:1rem;flex:1 1 15rem}
+button,label{font:inherit;cursor:pointer;min-height:2.75rem}
+button{color:var(--accent);background:#fff;border:1px solid #cbdad6;padding:.5rem .75rem;border-radius:.7rem;font-weight:600}
+button[aria-pressed=true],button.primary{background:var(--accent);color:white}
+button:disabled{opacity:.5;cursor:default}
+label{display:flex;align-items:center;gap:.65rem;border-top:1px solid #edf1f1;padding:.55rem 0}
+input{width:1.15rem;height:1.15rem;accent-color:var(--accent);flex-shrink:0}
+label small{margin-left:auto;flex:none}
+section button{margin:.15rem .35rem .15rem 0}
+strong{display:block;font-size:1.6rem}
+:focus-visible{outline:3px solid #176fc0;outline-offset:2px}

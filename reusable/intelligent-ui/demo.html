@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>阅读清单 · 智能界面离线示例</title>
+<link rel="stylesheet" href="demo.css">
+<main>
+  <header><span>智能界面 / 离线示例</span><h1>我的阅读清单</h1>
+  <p>用 5 条合成记录试一遍筛选、调整布局和确认。这里重放预设方案，刷新即可重置。</p></header>
+  <nav aria-label="调整布局">
+    <button id="toggle">切换分类统计</button><button id="undo">撤销布局</button><button id="all">全部类别</button>
+  </nav>
+  <div id="view"></div>
+  <div class="action"><button class="primary" id="preview">预览标记已读</button></div>
+  <section id="review" hidden><h2>核对要标记的文章</h2><ol></ol>
+    <button id="save" class="primary">确认标记</button><button id="cancel">取消</button>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script src="core.js"></script><script src="demo.js"></script></html>
