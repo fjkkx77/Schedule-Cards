@@ -57,6 +57,7 @@ async function test(browser,type,width){
      for(let i=0;i<=10;i++)await session.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{x:b.x+b.width*(.86-.073*i),y:b.y+32}]});
      await session.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
      await wait(550);await shot("左滑");
+     assert.deepEqual(await p.locator("#scList .lsw-acts button").allTextContents(),["备注","删除"]);
      await hit(p.locator("#scList .lsw-acts button").filter({hasText:"备注"}));
      assert.equal(await p.evaluate(()=>document.activeElement.id),"scNote");
    }else await hit(card.locator('.sc-name'));
@@ -157,10 +158,18 @@ async function test(browser,type,width){
        await act("删除");await hit("#scCfOk");
        assert.ok(!(await order()).includes("s0"));
      }else{
-       const s=await p.context().newCDPSession(p),b=await card.boundingBox();
-       for(let i=0;i<=10;i++)await s.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{x:b.x+b.width*(.15+.067*i),y:b.y+32}]});
-       await s.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await wait(550);await shot("右滑");
-       await hit(p.locator("#scList .lsw-acts button").filter({hasText:"编辑"}));
+       const s=await p.context().newCDPSession(p);
+       for(const label of ["置顶","取消置顶"]){
+         const b=await card.boundingBox();
+         for(let i=0;i<=10;i++)await s.send("Input.dispatchTouchEvent",{type:i?"touchMove":"touchStart",touchPoints:[{x:b.x+b.width*(.15+.067*i),y:b.y+32}]});
+         await s.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await wait(550);await shot("右滑");
+         const buttons=p.locator("#scList .lsw-acts button");
+         assert.deepEqual(await buttons.allTextContents(),[label,"延后10分","提前完成"]);
+         await hit(buttons.first());await wait(400);
+         assert.equal(await p.evaluate(()=>!!inspectSchedule().scFind("s0").pinned),label==="置顶");
+         assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").target),stamp);
+       }
+       await hit(card.locator(".sc-name"));
        assert.ok(await p.locator("#scMask").isVisible());await hit("#scCancel");
      }
    }
@@ -275,7 +284,13 @@ async function test(browser,type,width){
      lib.state.events=Array.from({length:70},(_,i)=>({...lib.state.events[0],title:"活动"+i,id:"r"+i}));
    });
    response=b=>b.task==="match"?{matches:[1]}:{read:{tool:"search",answer:"date",terms:["搬家"]}};
-   await text.fill("搬家哪天");await hit("#aiRun");await hit(btn("仅本次允许"));await hit(btn("继续常规查找"));
+   await text.fill("搬家哪天");await text.press("Shift+Enter");
+   assert.equal(await text.inputValue(),"搬家哪天\n");
+   await text.fill("搬家哪天");
+   await text.dispatchEvent("keydown",{key:"Enter",isComposing:true});
+   await text.dispatchEvent("compositionend");await text.press("Enter");
+   assert.equal(await text.inputValue(),"搬家哪天");
+   await text.press("Enter");assert.equal(await text.inputValue(),"");await hit(btn("仅本次允许"));await hit(btn("继续常规查找"));
    await hit(btn("继续比对"));await hit(btn("本轮剩余都允许"));
    await p.waitForFunction(()=>!aiRun.disabled);
    const titles=calls.filter(b=>b.task==="match").flatMap(b=>b.titles);

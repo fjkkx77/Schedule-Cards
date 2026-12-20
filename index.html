@@ -9372,9 +9372,10 @@ function scActions(x,side=0){
     }
     act(v);
   }});
-  if(side>=0){
-    if(st==="run")add("pin",x.pinned?"取消置顶":"置顶",LSW_ICO_PIN,"lsw-pin",v=>
+  // 右滑为 -1，左滑为 1，桌面右键为 0。
+  if(side<=0 && st==="run")add("pin",x.pinned?"取消置顶":"置顶",LSW_ICO_PIN,"lsw-pin",v=>
       scChange(v,next=>{if(next.pinned)delete next.pinned;else next.pinned=true;}));
+  if(side>=0){
     add("note","备注",icon("M4 4h16v12l-4 4H4zM15 20v-5h5M8 8h8M8 12h5"),"lsw-arc",v=>{
       scOpenEdit(v.id);
       scNote.focus();scNote.setSelectionRange(scNote.value.length,scNote.value.length);
@@ -9382,7 +9383,7 @@ function scActions(x,side=0){
     });
   }
   if(side<=0){
-    add("edit","编辑",icon("M4 16 16 4l4 4L8 20H4zM13 7l4 4"),"lsw-arc",v=>scOpenEdit(v.id));
+    if(side===0)add("edit","编辑",icon("M4 16 16 4l4 4L8 20H4zM13 7l4 4"),"lsw-arc",v=>scOpenEdit(v.id));
     if(st==="done")add("repeat","再来一次",icon("M4 4v6h6M4 10a8 8 0 1 1 1 7"),"lsw-pin",scAgain);
     else{
       add("later","延后10分",icon("M12 3a9 9 0 1 0 .01 0M12 7v5l3 2"),"lsw-pin",v=>scSnooze(v,10));
@@ -11750,9 +11751,14 @@ aiFile.addEventListener("change", async function(){
 aiText.addEventListener("input",function(){ aiFitInput(); aiStatus.textContent = ""; });
 let aiComposedAt = -Infinity;
 aiText.addEventListener("compositionend",function(){ aiComposedAt = performance.now(); });
+// 选词键松开后，下一次按键已经是独立操作。
+aiText.addEventListener("keyup",function(){ aiComposedAt = -Infinity; });
 aiText.addEventListener("keydown",function(e){
-  if(e.key !== "Enter" || e.isComposing || e.keyCode === 229 || performance.now() - aiComposedAt < 500) return;
-  if(e.ctrlKey || e.metaKey){ e.preventDefault(); aiRun.click(); }
+  if(e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  // WebKit 可能先结束中文选词，再派发同一次回车。
+  if(e.repeat || performance.now() - aiComposedAt < 500) return;
+  if(aiText.value.trim()) aiRun.click();
 });
 aiKeyInput.addEventListener("keydown",function(e){
   if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229){
