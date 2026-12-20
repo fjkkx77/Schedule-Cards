@@ -8555,11 +8555,12 @@ function scInlineNote(x,trigger){
     document.body.classList.remove('sc-writing');
     scRender();
   }
-  function finish(){
-    if(cleanNote(input.value)===original)return close();
-    if(!original)return form.requestSubmit();
+  function finish(explicitSave=false){
+    const note=cleanNote(input.value);
+    if(note===original)return close();
+    if(!original||(explicitSave&&note))return form.requestSubmit();
     dcOpen(editor);
-    if(!cleanNote(input.value)){
+    if(!note){
       document.getElementById("dcTitle").textContent="清除这条备注？";
       document.getElementById("dcHint").textContent="倒计时和名称会保留。";
       dcSave.textContent="清除备注";
@@ -8578,7 +8579,7 @@ function scInlineNote(x,trigger){
     if(!scSave()){sc.items=before;return warn("未保存，请检查存储空间后重试。");}
     close();queueSync();
   };
-  form.querySelector(".sc-save").onclick=finish;
+  form.querySelector(".sc-save").onclick=()=>finish(true);
   form.querySelector(".sc-cancel").onclick=close;
   clear.onclick=()=>{
     if(!original)return close();

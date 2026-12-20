@@ -36,8 +36,14 @@ async function test(browser,width,engine){
  await hit("#scView .sc-sec");await p.waitForTimeout(350);
  assert.equal((await record()).note,"正在使用");
  await hit(first+".sc-note");await p.fill(input,"");await hit(".sc-inline .sc-save");await hit("#dcKeep");
- await p.fill(input,"修改后的备注");await hit(".sc-inline .sc-save");await hit("#dcDrop");
- assert.equal((await record()).note,"正在使用");
+ await p.fill(input,"已使用1");await hit(".sc-inline .sc-save");
+ assert.ok(await p.isHidden("#dcMask"),"明确保存已有备注不应再弹确认");
+ assert.ok(await p.isHidden(".sc-inline"));
+ assert.equal((await record()).note,"已使用1");assert.equal((await record()).target,initial.target);
+ await p.reload();if(await p.isHidden("#scList"))await hit("#scBtn");
+ assert.equal(await p.locator(first+".sc-note").innerText(),"已使用1");
+ await hit(first+".sc-note");await p.fill(input,"修改后的备注");await hit("#scView .sc-sec");await p.waitForTimeout(350);await hit("#dcDrop");
+ assert.equal((await record()).note,"已使用1");
  await hit(first+".sc-note");await p.fill(input,"新备注");await hit("#scView .sc-sec");await p.waitForTimeout(350);await hit("#dcSave");
  assert.equal((await record()).note,"新备注");
  await hit(first+".sc-note");await hit("#scView .sc-sec");await p.waitForTimeout(350);
