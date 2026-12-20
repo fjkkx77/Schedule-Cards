@@ -1937,7 +1937,7 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 .iv-week button{background:var(--surface-2)}
 @media(prefers-reduced-motion:no-preference){.iv-bin,.iv-day{transition:background .18s,color .18s}}
 
-.ar-directory,#scTemplates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:10px;margin:6px 0 14px}
+.ar-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:10px;margin:6px 0 14px}
 .ar-folder,.sc-template{display:flex;align-items:center;background:var(--surface);box-shadow:var(--shadow-sm);border:0;border-radius:16px;min-width:0;color:var(--text);overflow:hidden}
 .ar-folder{gap:12px;padding:14px;text-align:left;font-size:16px;font-weight:750;min-height:60px}
 .ar-folder span,.sc-launch strong{min-width:0;overflow-wrap:anywhere}
@@ -1955,7 +1955,18 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
 #arHead .od-done{padding:0 12px}
 #arHead:has(#arBack:not([hidden])) #arDone{display:none}
 .sc-template-head{display:flex;align-items:center;justify-content:space-between;color:var(--text-2);font-size:14px;font-weight:700;padding-left:6px}
-#scTemplates:empty{display:none}
+#scTemplateToggle{display:flex;align-items:center;gap:6px;min-height:44px;flex:1;padding:0;border:0;background:none;color:inherit;font:inherit;touch-action:manipulation}
+#scTemplateToggle:disabled{opacity:1;cursor:default}
+#scTemplateToggle:disabled > span{display:none}
+#scTemplateToggle[aria-expanded="true"] .g-chev{transform:rotate(180deg)}
+#scTemplates:not(:empty){margin:6px 0 14px}
+#scTemplates > .stack-item::after{border-radius:16px}
+#scTemplates:not(.is-open) > [data-layer="0"] .sc-template{box-shadow:var(--stack-shadow-sm)}
+#scTemplates:not(.is-open) strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scTemplates:not(.is-open) .sc-template-more{visibility:hidden}
+#scTemplates:not(.is-open) .sc-launch::before{border:0;border-radius:50%;width:10px;height:10px;flex:none;background:var(--tint)}
+#scTemplates:not(.is-open):active{transform:scale(.972)}
+#scTemplates[role="button"]{cursor:pointer;touch-action:manipulation}
 .sc-template-more{align-self:stretch;font-size:13px;color:var(--text-2)}
 .sc-launch{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;color:var(--text);padding:12px}
 .sc-launch::before{content:"";border:7px solid transparent;border-left:11px solid var(--tint);border-right:0}
@@ -2093,8 +2104,8 @@ body.fv-mode #aiFab{bottom:calc(18px + var(--safe-b))}
     </div>
     <p class="hint sc-sync-err" id="scSyncErr" hidden></p>
     <p class="hint sc-sync-err" id="templateError" hidden></p>
-      <div class="sc-template-head"><span>常用模板</span><button type="button" class="shelf-link" id="scNewTemplate">＋ 新建模板</button></div>
-      <div id="scTemplates"></div>
+      <div class="sc-template-head"><button type="button" id="scTemplateToggle" aria-controls="scTemplates" disabled>常用模板<span class="g-count"></span><span class="g-chev" aria-hidden="true"><span>▾</span></span></button><button type="button" class="shelf-link" id="scNewTemplate">＋ 新建模板</button></div>
+      <div id="scTemplates" class="stack"></div>
     <div id="scList"></div>
   </section>
 
@@ -4021,8 +4032,8 @@ var DIM = .07;          /* 每往后一层压多少暗色（压太狠会把彩�
 var VISIBLE = 3;        /* 收起时最多露几层 */
 
 /* 露出量和间距都跟着视图走：卡片高（~160px）撑得住大露出，列表行只有 58px */
-function stackPeek(){ return state.view === "card" ? 26 : 12; }
-function stackGap(){ return state.view === "card" ? 14 : 10; }
+function stackPeek(view=state.view){ return view === "card" ? 26 : 12; }
+function stackGap(view=state.view){ return view === "card" ? 14 : 10; }
 
 function layoutStacks(animate){
   /* 卡片区没显示出来（在短期倒计时界面里）时量不到真实高度，量了只会写进一堆 0。
@@ -4043,13 +4054,24 @@ function layoutStacks(animate){
     /* 只有一张时没有“堆”的概念，永远当展开处理 */
     var open = (n === 1) || isExpanded(name);
 
+    layoutStack(stack, open, animate, state.view);
+  }
+
+  if(!animate){
+    void board.offsetHeight;          /* 强制应用一次，再把动画打开 */
+    board.classList.remove("no-anim");
+  }
+}
+
+function layoutStack(stack, open, animate, view){
+    var items = stack.children, n = items.length;
     var h = [], i;
     for(i = 0; i < n; i++) h[i] = items[i].offsetHeight;   /* 先量完再写，避免反复触发重排 */
 
     stack.style.perspective = PERSPECTIVE + "px";   /* 与下面的 k 算式同源，避免两处各写一个值 */
     stack.classList.toggle("is-open", open);
 
-    var gap = stackGap(), peek = stackPeek(), total;
+    var gap = stackGap(view), peek = stackPeek(view), total;
     if(open){
       var y = 0;
       for(i = 0; i < n; i++){
@@ -4079,12 +4101,6 @@ function layoutStacks(animate){
       total = h[0] + Math.min(n - 1, VISIBLE - 1) * peek;
     }
     stack.style.height = total + "px";
-  }
-
-  if(!animate){
-    void board.offsetHeight;          /* 强制应用一次，再把动画打开 */
-    board.classList.remove("no-anim");
-  }
 }
 
 function place(el, o){
@@ -4100,7 +4116,7 @@ function place(el, o){
   el.setAttribute("data-layer", String(o.layer));
   /* 被压在下面看不见的那几张，别让键盘 Tab 还能聚焦到 */
   var btn = el.firstElementChild;
-  if(btn) btn.tabIndex = (o.pe === "none") ? -1 : 0;
+  if(btn && !btn.classList.contains("sc-template")) btn.tabIndex = (o.pe === "none") ? -1 : 0;
 }
 
 function toggleGroup(name){
@@ -9045,7 +9061,49 @@ function scLaunch(item){
   if(item.note)timer.note=item.note;
   scReplace([...sc.items,timer]);
 }
+const templateToggle=document.getElementById("scTemplateToggle");
+const templateStack=document.getElementById("scTemplates");
+const templateFoldKey="schedule-cards-template-folded-v1";
+let templateFolded=false;
+try{templateFolded=localStorage.getItem(templateFoldKey)==="1";}catch{}
+function layoutTemplates(animate=false){
+  const box=templateStack,n=box.childElementCount,open=n<2||!templateFolded;
+  templateToggle.disabled=n<2;
+  templateToggle.querySelector(".g-count").textContent=n;
+  templateToggle.setAttribute("aria-expanded",String(open));
+  if(!animate)box.parentElement.classList.add("no-anim");
+  if(open){
+    box.removeAttribute("role");box.removeAttribute("tabindex");box.removeAttribute("aria-label");
+  }else{
+    box.setAttribute("role","button");box.tabIndex=0;
+    box.setAttribute("aria-label","展开 "+n+" 个常用模板，首个是 "+sc.templates[0].title);
+  }
+  for(const layer of box.children)layer.inert=!open;
+  // 先切换标题换行规则，再量高度，长标题展开时才不会挡住下一行。
+  box.classList.toggle("is-open",open);
+  if(n)layoutStack(box,open,animate,"list");
+  else box.style.height="";
+  for(const layer of box.children)layer.measuredHeight=layer.offsetHeight;
+  if(!animate){void box.offsetHeight;box.parentElement.classList.remove("no-anim");}
+}
+function toggleTemplates(){
+  if(templateToggle.disabled)return;
+  templateFolded=!templateFolded;
+  try{localStorage.setItem(templateFoldKey,templateFolded?"1":"0");}catch{}
+  layoutTemplates(true);
+}
+templateToggle.onclick=toggleTemplates;
+templateStack.onclick=()=>{if(templateFolded&&!templateToggle.disabled)toggleTemplates();};
+templateStack.onkeydown=e=>{
+  if(e.target===templateStack&&(e.key==="Enter"||e.key===" ")){
+    e.preventDefault();toggleTemplates();templateToggle.focus({preventScroll:true});
+  }
+};
+const templateResize=new ResizeObserver(()=>{
+  if(scView&&templateStack.childElementCount&&[...templateStack.children].some(el=>el.offsetHeight!==el.measuredHeight))layoutTemplates();
+});
 function scDrawTemplates(){
+  templateResize.disconnect();
   const box=document.getElementById("scTemplates");box.replaceChildren();
   for(const item of sc.templates){
     const row=aiEl("div","sc-template");
@@ -9063,8 +9121,12 @@ function scDrawTemplates(){
     ]));
     more.setAttribute("aria-label","管理模板 "+item.title);
     start.setAttribute("aria-label","启动 "+item.title+" "+start.lastChild.textContent);
-    row.append(start,more);box.append(row);
+    row.append(start,more);
+    const layer=aiEl("div","stack-item");
+    layer.append(row);box.append(layer);
+    templateResize.observe(layer);
   }
+  layoutTemplates();
 }
 document.getElementById("scNewTemplate").onclick=()=>scTemplateForm();
 function scOpenAdd(){

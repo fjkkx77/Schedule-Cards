@@ -32,7 +32,53 @@ function storage(){
    return r.abort();
  }};
 }
+async function stackTest(browser,width){
+ const touch=width<700,p=await browser.newPage({viewport:{width,height:850},hasTouch:touch,isMobile:touch});
+ const hit=s=>p.locator(s).first()[touch?"tap":"click"]();
+ p.setDefaultTimeout(5000);
+ try{
+   await p.route("**/*",storage().route);
+   await p.goto("https://schedule.test/seed");
+   await p.evaluate(()=>{
+     localStorage.setItem("schedule-cards-v1",JSON.stringify({events:["g","a","r"].map((title,i)=>({
+       title,id:"item"+i,mode:"up",date:"2026-09-12",group:"学习",createdAt:1,updatedAt:2,color:"#ef4d4d"
+     }))}));
+     localStorage.setItem("schedule-cards-short-v1",JSON.stringify({items:[],templates:["g","a","r"].map((title,i)=>({
+       title,id:"t"+i,minutes:300,at:"",note:"",color:["#ef4d4d","#efa040","#ef4d4d"][i]
+     }))}));
+   });
+   await p.goto("https://schedule.test/");
+   const home='#board .stack[data-group="学习"]';
+   const open=await p.locator(home).evaluate(el=>el.classList.contains("is-open"));
+   await hit("#board .group-head .g-main");
+   assert.equal(await p.locator(home).evaluate(el=>el.classList.contains("is-open")),!open);
+   await hit("#scBtn");
+   const stack=p.locator("#scTemplates");
+   const before=(await stack.boundingBox()).height;
+   await hit("#scTemplateToggle .g-chev");await p.waitForTimeout(950);
+   const after=(await stack.boundingBox()).height;
+   const top=await stack.evaluate(el=>el.firstElementChild.offsetHeight);
+   assert.equal(after,top+24);
+   assert.ok(before>after);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await stack[touch?"tap":"click"]({position:{x:100,y:after-5}});
+   await p.waitForTimeout(950);
+   assert.equal((await stack.boundingBox()).height,before);
+   assert.equal(await p.locator(".sc-launch").count(),3);
+   await hit(".sc-launch");
+   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("schedule-cards-short-v1")).items.length),1);
+   await p.locator(".sc-launch strong").first().evaluate(el=>el.textContent="超长模板名称".repeat(18));
+   await hit("#scTemplateToggle");await p.waitForTimeout(950);
+   assert.equal((await stack.boundingBox()).height,after);
+   await hit("#scTemplateToggle");await p.waitForTimeout(950);
+   const rows=await p.locator(".sc-template").evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
+   assert.ok(rows[0].bottom<=rows[1].top&&rows[1].bottom<=rows[2].top);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   console.log("stack",width,before,after);
+ }finally{await p.close()}
+}
 async function pair(browser,width){
+ await stackTest(browser,width);
  const {stats,route}=storage(),errors=[];
  const key="schedule-cards-short-v1";
  async function device(w,seed){
@@ -78,6 +124,20 @@ async function pair(browser,width){
    assert.equal((await a.read()).templates.length,2);
    stats.fail=false;await a.connect();await a.p.waitForTimeout(650);await b.connect();
    await b.p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).templates.some(t=>t.at==="08:30"),key);
+   const toggle="#scTemplateToggle",stack="#scTemplates";
+   assert.equal(await b.p.locator(toggle).count(),1,"常用模板应该能折叠");
+   const height=async()=> (await b.p.locator(stack).boundingBox()).height;
+   const expanded=await height();
+   await b.hit(toggle);await b.p.waitForTimeout(850);
+   assert.equal(await b.p.getAttribute(toggle,"aria-expanded"),"false");
+   const folded=await height();assert.ok(folded<expanded);
+   await b.p.reload();await b.p.waitForTimeout(650);
+   assert.equal(await b.p.getAttribute(toggle,"aria-expanded"),"false");
+   assert.equal(await height(),folded);
+   await b.hit(stack);await b.p.waitForTimeout(850);
+   assert.equal(await b.p.getAttribute(toggle,"aria-expanded"),"true");
+   assert.equal(await height(),expanded);
+   assert.deepEqual((await b.read()).items,[started]);
    await b.hit(".sc-template-more");await b.hit("#cmOpts button:last-child");await b.hit("#askOk");
    await b.p.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
    await b.p.waitForTimeout(450);await a.connect();
