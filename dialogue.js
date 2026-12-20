@@ -51,7 +51,7 @@
     const sets=rest.map(f=>new Set(f.ids));
     return first.ids.filter(id=>tool==="intersect"?sets.every(set=>set.has(id)):sets.every(set=>!set.has(id)));
   }
-  function prepare(q,source,base,groups,frames){
+  function prepare(q,source,base,groups,frames,hints){
     check(q && tools.includes(q.tool) && Object.keys(q).every(k=>fields.includes(k)));
     const quoted=s=>typeof s==="string"&&s.trim()&&s.length<=160&&A.norm(source).includes(A.norm(s));
     // Reserve the actual reference spans before extracting title exclusions.
@@ -127,7 +127,7 @@
       plan.group=choices[0];
     }
     if(plan.group)check(groups.includes(plan.group));
-    const style=A.presentationRequest(source);
+    const style=A.presentationRequest(source,hints);
     const inData=word=>q.literal||A.norm(style.data).includes(word);
     const terms=values(q.terms??[],8,quoted).map(A.norm).filter(inData);
     const referenceText=joined?unquoted.replace(ordinal," ").replace(/(?:上|前|这|那)一?[批组]/g," "):unquoted;

@@ -180,7 +180,7 @@ module.exports = async function handler(req, res){
     }
   }
   const previewStream=planning&&body.uiVersion===1&&body.previewStream===true;
-  const taskPrompt="区分记录筛选、计算目标和显示要求。不要图表、不看费用、只要数量等展示偏好不能放进 terms 或 excludeTerms。只要数量用 count，不加 rows。明确只要金额时只给 budget。不要把标题中带有金额的卡片排除。批量相对改期、按现有卡片提前提醒、按考试安排复习时，只输出查找对应原日程的 read，浏览器根据原文提供可调预览。提前、延后天数不是查找范围。承接上一批用 resume，不代用户决定哪些不续费。不得用一条修改代替批量。";
+  const taskPrompt="区分记录筛选、计算目标和显示要求。不要图表、不看费用、只要数量等展示偏好不能放进 terms 或 excludeTerms。只要数量用 count，不加 rows。明确只要金额时只给 budget。不要把标题中带有金额的卡片排除。批量相对改期、按现有卡片提前提醒、按考试安排复习时，只输出查找对应原日程的 read，浏览器根据原文提供可调预览。提前、延后天数不是查找范围。承接上一批用 resume，不代用户决定哪些不续费。不得用一条修改代替批量。先辨别指令、假设和否定，排除对象与不想展示的信息分开。源记录限定只放在 read；只针对现有记录的操作可额外返回顶层 meaning:{action:'move'|'study'|'remind',quote:'连续原文指令'}，不得编造数字或目标。仅在明确要求时返回操作，假设、否定或引述不得创建或修改。前几项或勾选的沿用对应原集合，先不切片。复习次数、提前量、避开周末均非原记录条件。原文要求可以附顶层 display:[{mode:'omit'|'only',field:'money'|'compare'|'chart'|'count'|'list'|'text',quote:'原文最短完整展示短语'}]。例如不想算钱只要数量，返回 read 的 category=subscription（仅当对象为会员时），presentation=count，不能排除钱。月度会员支出上限用 subscription + budget，每月或每个月表示按月汇总，不写进 windowText。预算值不是日期或标题，金额由用户本机补齐。帮忙排考试复习计划时只查考试，不直接给出 events。";
   const ui=body.taskViews===true?uiPrompt.replace("先输出rows再写read","先完整输出read再写rows"):uiPrompt;
   const messages = [{role:"system", content:prompts[task]+(planning&&body.uiVersion===1?"\n"+ui+(body.taskViews===true?"\n"+taskPrompt:"")+(body.scenario===true?"\n"+scenarioPrompt:""):"")}];
   if(planning || task === "command" || task === "repair" || streaming) messages.push(...historyMessages(body.history));

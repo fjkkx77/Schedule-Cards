@@ -74,7 +74,7 @@ async function verify(browser,width,invoke,report=console.log,shots){
     assert.match(await last.innerText(),/金额/);
     if(name==="金额"){
      if(!await part("budget").count())await hit(last.getByRole("button",{name:"试算续费金额"}));
-     const inputs=part("budget").locator('input[inputmode="decimal"]');
+     const inputs=part("budget").locator('.iv-price input[inputmode="decimal"]');
      assert.equal(await inputs.count(),5);
      assert.match(await part("budget").innerText(),/未填/);
      for(const [i,val] of ["600.05","98","10","20","30"].entries())await inputs.nth(i).fill(val);

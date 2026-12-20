@@ -5,15 +5,16 @@ const proxy=process.env.HTTPS_PROXY;
 if(!proxy||!/^https?:$/.test(new URL(proxy).protocol))throw Error("代理不可用，未发起请求");
 http.setGlobalProxyFromEnv({HTTPS_PROXY:proxy});
 const nonce=randomBytes(24).toString("hex");
-const goals=process.argv.includes("--goals");
+const language=process.argv.includes("--language");
+const goals=!language&&process.argv.includes("--goals");
 // Never forward the key to the browser under test. Only synthetic inputs reach the existing handler.
 async function runGoals(key,res){
  const {chromium}=require("playwright-core"),{Writable}=require("node:stream");
  const {verify}=require("./goals.browser.cjs");
- const b=await chromium.launch();
+ const b=language?null:await chromium.launch();
  let count=0,done=0,pass=0,halt=false;
  const invoke=async body=>{
-   if(res.destroyed||halt||count>=24)throw Error("stopped");
+   if(res.destroyed||halt||count>=(language?120:24))throw Error("stopped");
    count++;
    const chunks=[];
    const out=new Writable({write(chunk,encoding,cb){chunks.push(Buffer.from(chunk));cb();}});
@@ -30,6 +31,24 @@ async function runGoals(key,res){
    return {status,body:Buffer.concat(chunks),contentType:out.type||"application/json"};
  };
  try{
+   if(language){
+     const run=require("./language.browser.cjs");
+     let first=0,writes=0,skipped=0;
+     const times=[];
+     await run(invoke,r=>{
+       if(r.failure==="stopped"){skipped++;return;}
+       done++;if(r.pass){pass++;if(r.calls===1)first++;}
+       if(r.write){writes++;halt=true;}
+       if(r.ms)times.push(r.ms);
+       if(!r.pass)console.log("FAIL",JSON.stringify(r));
+       if(done%10===0)console.log({done,count,pass,first,writes});
+       if(!res.destroyed)res.write(JSON.stringify({done,message:"已验 "+done+" 句，通过 "+pass+" 句，已用 "+count+" 次请求。"})+"\n");
+     },()=>halt||res.destroyed||count>=120);
+     times.sort((a,b)=>a-b);
+     console.log("FINAL",JSON.stringify({count,done,skipped,untested:120-done,pass,first,writes,median:times[Math.floor(times.length/2)],p95:times[Math.floor(times.length*.95)]}));
+     if(!res.destroyed)res.write(JSON.stringify({done,message:"本轮结束。共 "+count+" 次请求，"+done+" 句中通过 "+pass+" 句，未验 "+(120-done)+" 句。可关闭页面。"})+"\n");
+     return;
+   }
    await verify(b,390,invoke,result=>{
      done++;if(result.pass)pass++;
      console.log(JSON.stringify(result));
@@ -37,7 +56,7 @@ async function runGoals(key,res){
      res.write(JSON.stringify({done,message})+"\n");
      if(halt||res.destroyed)throw Error("stopped");
    });
- }finally{key="";await b.close();}
+ }finally{key="";if(b)await b.close();}
 }
 let started=false,origin;
 const page=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -56,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader("Content-Security-Policy","default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; frame-ancestors 'none'; form-action 'none'");
   if("http://"+req.headers.host!==origin||started){res.writeHead(403).end();return;}
   if(req.method==="GET"&&req.url==="/"){
-    const html=goals?page.replace("100 条自然语言测试","8 项智能界面实测").replace("开始 100 条测试","开始测试（最多 24 次付费调用）").replace('max="100"','max="8"'):page;
+    const html=language?page.replace("100 条自然语言测试","日程理解与界面验收").replace("开始 100 条测试","开始测试（含重试最多 120 次）").replace('max="100"','max="120"'):goals?page.replace("100 条自然语言测试","8 项智能界面实测").replace("开始 100 条测试","开始测试（最多 24 次付费调用）").replace('max="100"','max="8"'):page;
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(html);return;
   }
   if(req.url!=="/run"||req.method!=="POST"||req.headers.origin!==origin||req.headers["x-session"]!==nonce){res.writeHead(403).end();return;}
@@ -65,7 +84,7 @@ const server=http.createServer(async(req,res)=>{
   if(started||!/^sk-[a-zA-Z0-9_-]{8,120}$/.test(key)){res.writeHead(400).end();return;}
   started=true;
   res.writeHead(200,{"Content-Type":"application/x-ndjson; charset=utf-8"});
-  if(goals){
+  if(goals||language){
     try{await runGoals(key,res);}
     catch{res.write(JSON.stringify({done:0,message:"已停止，请检查调用状态与浏览器环境。"})+"\n");}
     finally{key="";res.end();server.close();}

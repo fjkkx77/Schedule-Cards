@@ -563,17 +563,49 @@
     return {...plan,summary:querySummary(plan)};
   }
   // Separate instructions about the answer from predicates on a card.
-  function presentationRequest(source){
-    const omit=new Set(),only=new Set();
-    const masked=String(source).replace(/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』/g," ");
-    const data=String(source).replace(/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』|(不要|不用|无需|不要再|别|不必|不想|不|仅|只)(?:给我|再)?(?:告诉我|保留|展示|显示|列出|提供|统计|返回|计算|看|查|算|给|要|用|画|列|做)?(?:一下|我)?(?:会员|订阅)?(?:的)?(续费金额|金额试算|金额|费用|花费|花销|开销|价格|预算|试算|数量对比|数量|总数|个数|清单|列表|明细|图表|图形|图|日历|文字|数字|结论|对比)(?![\u4e00-\u9fff]*(?:这张|这条|这个标题|这几个字))(?=$|[，,；;。！!？?\s、]|也不|就好|即可|就行|了|的图表)/g,
-      (word,verb,subject)=>{
-        if(!verb)return word;
-        const key=/金额|费用|花|开销|价格|预算|试算/.test(subject)?"money":/清单|列表|明细/.test(subject)?"list":/对比/.test(subject)?"compare":/图|日历/.test(subject)?"chart":/文字|结论/.test(subject)?"text":"count";
-        (/只|仅/.test(verb)?only:omit).add(key);
-        return word.includes("会员")?"会员":word.includes("订阅")?"订阅":" ";
-      });
-    const count=only.has("count")||/(只|仅)(?:需|要)?(?:告诉我|查|看|回答|统计)[^，,；;。!?！？]{0,34}(?:多少[条个项张]|几[条项张个]|总数|数量(?!对比))/.test(masked);
+  // Parse presentation constraints in their own channel. Quoted titles, literal
+  // title predicates and subscription subjects must survive verbatim.
+  const quotation=/「[^」]*」|“[^”]*”|"[^"]*"|『[^』]*』/g;
+  function unquote(text){return text.replace(quotation,m=>" ".repeat(m.length));}
+  function presentationRequest(source,hints=[]){
+    const text=String(source), masked=unquote(text);
+    const omit=new Set(),only=new Set(),spans=[];
+    const subjects={
+      money:"续费金额|金额试算|花多少钱|花了多少|多少钱|价钱|费用|金额|花费|花销|开销|价格|预算|试算|支出|总价|钱数|钱",
+      compare:"数量对比|月份对比|对比图|比较图|对比",
+      count:"数量|总数|条数|个数|数目|几项|多少项|几条|多少条|几个|多少个|数字",
+      list:"明细清单|清单|列表|明细|详情",
+      chart:"柱状图|折线图|环形图|热力图|图表|图形|图|日历",
+      text:"文字|结论"
+    };
+    const names=Object.values(subjects).join("|");
+    const verb="(?:告诉|保留|展示|显示|列出|计算|统计|比较|对比|分析|提到|涉及|考虑|提供|返回|汇总|给|看|查|算|报|提|要|用|画|列|做|管|说|谈|讲|出)";
+    const directive=new RegExp("(不要再|不要|不用|无需|不必|不想|无须|先别|别|不|仅需|只想|只需|只要|仅|只|光)(?:再|给我|帮我|去)?(?:"+verb+"(?:一下|我|出|了)?){0,2}((?:会员|订阅)?)(?:的)?("+names+")(?=$|[，,；;。！!？?\\s、]|也不|就好|即可|就行|了|的图表|而是|只|光|但|吧|哈|呢|跟|和|也别)","g");
+    for(const match of masked.matchAll(directive)){
+      const [all,op,subject,noun]=match;
+      if(/(?:标题|名称|名字)(?:叫|为|含|包含|带有)?$/.test(masked.slice(0,match.index)))continue;
+      const key=Object.keys(subjects).find(k=>subjects[k].split("|").includes(noun));
+      if(!key)continue;
+      (/^(只|仅|光)/.test(op)?only:omit).add(key);
+      spans.push([match.index,match.index+all.length,subject]);
+    }
+    // A model may annotate a paraphrase. Never use an annotation to erase
+    // a title, time window or explicit record exclusion.
+    for(const hint of Array.isArray(hints)?hints.slice(0,6):[]){
+      if(!hint||!Object.hasOwn(subjects,hint.field)||!["omit","only"].includes(hint.mode)||typeof hint.quote!=="string")continue;
+      const quote=hint.quote,i=masked.indexOf(quote);
+      if(i<0||/(?:标题|名称|名字)(?:叫|为|含|包含|带有)?$/.test(masked.slice(0,i))||!quote.trim()||quote.length>36||/标题|名称|含有|排除|除了|归档|分组|置顶|[0-9]|周|月|天|日期/.test(quote))continue;
+      if(!new RegExp(subjects[hint.field]).test(quote))continue;
+      if(hint.mode==="omit"?!/不|别|免|省略|去掉|无需|无须/.test(quote):!/只|光|仅|就|即可|就好/.test(quote))continue;
+      (hint.mode==="only"?only:omit).add(hint.field);
+      if(!/会员|订阅|续费/.test(quote)&&/^(?:不|别|无需|无须|先别)/.test(quote))spans.push([i,i+quote.length,""]);
+    }
+    let data=text;
+    for(const [lo,hi,keep] of spans.sort((a,b)=>b[0]-a[0])){
+      data=data.slice(0,lo)+keep.padEnd(hi-lo," ")+data.slice(hi);
+    }
+    const count=only.has("count")||/(?:只|仅)(?:需|想|要)?(?:告诉我|查|看|回答|统计|知道)[^，,；;。!?！？]{0,36}(?:多少[条个项张]|几[条项张个]|总数|数量(?!对比))/.test(masked);
+    if(/只(?:要|需|想)?(?:给我)?列出|只列一下/.test(masked))only.add("list");
     const simple=count||only.has("list")||only.has("text");
     return {data,omit,only,count,simple,hideMoney:omit.has("money")||simple,
       hideCharts:simple||omit.has("chart")||omit.has("compare")||only.has("money"),
@@ -582,9 +614,11 @@
   function subscriptionKind(event){
     const title=event.title||"";
     if(/^(?:提醒|复习) · /.test(title))return "no";
-    if(/会员(?:大会|会议|活动|名单|卡?注销)|注销会员|取消订阅/.test(title))return "maybe";
-    if(/订阅|会员|续费/.test([title,event.note,event.group].join(" ")))return "yes";
-    return /订阅|会员|续费|年卡|季卡|月卡|自动扣款|续订|自动续|vip|plus|pro\b/i.test([title,event.note,event.group].join(" "))?"maybe":"no";
+    const explicit=[title,event.note].join(" ").replace(/(?:已)?(?:关闭|取消|停用|未开通)自动续费/g,"手动续费");
+    const evidence=[explicit,event.group].join(" ");
+    if(!/订阅|会员|续费|年卡|季卡|月卡|扣款|续订|自动续|vip|plus|\bpro\b/i.test(evidence))return "no";
+    if(/退款|已退|已取消|已失效|注销|已终止|已退订|取消订阅|不再续|退费|续费失败|扣款失败|已停用|会员(?:卡)?(?:大会|会议|活动|名单|生日|交流群|群聊|群|登记|招募|培训|制度|权益)/.test(explicit))return "maybe";
+    return /订阅|会员|续费/.test(evidence)?"yes":"maybe";
   }
   function isSubscription(event){
     return subscriptionKind(event)==="yes";
@@ -1225,5 +1259,5 @@
       reader.releaseLock();
     }
   }
-  return {presentationRequest,subscriptionKind,integer, selection, queryGroup, timeExpressions, queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
+  return {unquote,presentationRequest,subscriptionKind,integer, selection, queryGroup, timeExpressions, queryWindow, querySummary, birthdayReference, explicitExclusions:input=>keywordExclusions(norm(input)).terms, date, time, range, strictDate, localDeadline, localStatement, drafts, reconcileDraft, query, localQuery, localNamedQuery, followQuery, refineQuery, keywordFollow, hasQueryReference, scopeQuery, withScope, filterView, isSubscription, subscriptionPlan, commandRoute, operationKinds, InterpretationError, repairReasons, norm, intent, change, birthdayOwner, matchesBirthday, namedMatches, readNameCandidates, selectNameCandidates, candidateLimit, candidateTitleLimit, candidateMatchNumbers, streamAnswer};
 });
