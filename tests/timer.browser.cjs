@@ -109,7 +109,8 @@ async function test(browser,width,engine){
  assert.equal(added.target-added.startAt,420000);
  const fiveHours=async()=>{
    const chips=p.locator("#scChips button");
-   assert.deepEqual(await chips.allTextContents(),["15 分钟","30 分钟","1 小时","2 小时","5 小时","自定义"]);
+   assert.deepEqual(await chips.allTextContents(),["15 分钟","30 分钟","1 小时","5 小时","自定义"]);
+   if(!touch)assert.equal(await chips.evaluateAll(bs=>new Set(bs.map(b=>b.offsetTop)).size),1);
    assert.ok(await chips.evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().right<=innerWidth && b.scrollWidth<=b.clientWidth)));
    await hit('#scChips [data-min="300"]');
    assert.equal(await p.textContent("#scChips .on"),"5 小时");
