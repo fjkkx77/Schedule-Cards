@@ -6445,6 +6445,7 @@ function closeForm(){
 }
 /* 同一个＋：在短期倒计时界面里是「新的倒计时」，其它时候是新增日程 */
 document.getElementById("addBtn").addEventListener("click", function(){ if(scView) scOpenAdd(); else openForm(null); });
+/* 明确取消直接关闭。点遮罩、Esc 和下拉退出才检查草稿。 */
 function requestEditorClose(layer){
   if(layer.hidden || !dcMask.hidden) return;
   const editor = SHEETS.find(s=>s.mask === layer);
@@ -6453,7 +6454,7 @@ function requestEditorClose(layer){
 }
 function requestFormClose(){ requestEditorClose(mask); }
 function requestTimerClose(){ requestEditorClose(scMask); }
-document.getElementById("fCancel").addEventListener("click", requestFormClose);
+document.getElementById("fCancel").addEventListener("click", closeForm);
 mask.addEventListener("click", function(e){ if(e.target === mask) requestFormClose(); });
 document.addEventListener("keydown", function(e){
   if(e.key === "Escape"){
@@ -8822,7 +8823,7 @@ var scAt = document.getElementById("scAt");
 var scMin = "custom";               /* 「多久后」当前选的分钟数；"custom" 表示用下面两个输入框 */
 var scEditId = null;          /* 正在编辑哪一条；null = 新建 */
 var scTimeTouched = false;    /* 编辑时动没动过时间：没动就保持原来的到点时刻，不重新计时 */
-var scOrig = "";              /* 打开时的表单快照，各退出入口共用 */
+var scOrig = "";              /* 打开时的表单快照，供遮罩、Esc 和下拉检查 */
 
 function scKind(){ return document.getElementById("scKindAt").checked ? "at" : "in"; }
 function scPickedColor(){ var r = scSheet.querySelector('input[name="scColor"]:checked'); return r ? r.value : COLORS[0]; }
@@ -9249,7 +9250,7 @@ document.getElementById("scChips").addEventListener("click", function(e){
 });
 ["scKindIn", "scKindAt"].forEach(function(id){ document.getElementById(id).addEventListener("change", scTouchTime); });
 ["scH", "scM", "scAt"].forEach(function(id){ document.getElementById(id).addEventListener("input", scTouchTime); });
-document.getElementById("scCancel").addEventListener("click", requestTimerClose);
+document.getElementById("scCancel").addEventListener("click", scCloseAdd);
 scMask.addEventListener("click", function(e){ if(e.target === scMask) requestTimerClose(); });
 scSheet.addEventListener("submit", function(e){
   e.preventDefault();

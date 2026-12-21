@@ -49,6 +49,12 @@ async function test(browser,type,width){
  };
  try{
    await seed();
+   const beforeCancel=await current();
+   await hit("#addBtn");await p.fill("#fTitle","不保存的新日程");
+   await p.keyboard.press("Escape");assert.ok(await p.isVisible("#dcSave"));await hit("#dcKeep");
+   await hit("#fCancel");
+   assert.ok(await p.isHidden("#mask") && await p.isHidden("#dcMask"),"明确取消新日程直接关闭");
+   assert.equal(await current(),beforeCancel);
    await hit("#scBtn");await wait(300);
    const card=p.locator('[data-sc="s0"]');
    const stamp=await p.evaluate(()=>inspectSchedule().scFind("s0").target);
@@ -106,7 +112,11 @@ async function test(browser,type,width){
      return left.right<=right.left+1||left.bottom<=right.top+1;
    })&&document.documentElement.scrollWidth<=innerWidth));
    await shot("备注");await hit(card.locator('.sc-name'));await p.locator("#scNote").fill("");await hit("#scCancel");
-   await checkPrompt();await hit("#dcDrop");
+   assert.ok(await p.isHidden("#dcMask"),"明确取消编辑倒计时后不再询问");
+   assert.ok(await p.isHidden("#scMask"));
+   await hit("#addBtn");await p.fill("#scTitle","取消新建");await hit("#scCancel");
+   assert.ok(await p.isHidden("#dcMask") && await p.isHidden("#scMask"));
+   assert.equal(await p.locator("#scList [data-sc]").count(),3);
    assert.equal(await p.evaluate(()=>inspectSchedule().scFind("s0").note),note);
    await hit(card.locator('.sc-name'));await p.locator("#scNote").fill("");await hit("#scStart");
    assert.equal(await card.locator(".sc-note").count(),0);

@@ -107,6 +107,13 @@ async function pair(browser,width){
    assert.equal((await b.read()).items.length,0);
    const item=(await b.read()).templates[0];
    for(const k of Object.keys(legacy))assert.equal(item[k],legacy[k]);
+   for(const create of [true,false]){
+     if(create)await b.hit("#scNewTemplate");
+     else {await b.hit(".sc-template-more");await b.hit("#cmOpts button");}
+     await b.p.fill("#scTitle","取消模板修改");await b.hit("#scCancel");
+     assert.ok(await b.p.isHidden("#dcMask") && await b.p.isHidden("#scMask"),"取消模板直接关闭");
+     assert.deepEqual((await b.read()).templates,[item]);
+   }
    await b.hit(".sc-launch");const started=(await b.read()).items[0];
    assert.equal(started.target-started.startAt,1500000);
    await b.hit(".sc-template-more");await b.hit("#cmOpts button");await b.p.fill("#scM","35");await b.hit("#scStart");
