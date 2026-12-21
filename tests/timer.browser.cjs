@@ -107,6 +107,23 @@ async function test(browser,width,engine){
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const added=await p.evaluate(()=>JSON.parse(localStorage.getItem("schedule-cards-short-v1")).items.at(-1));
  assert.equal(added.target-added.startAt,420000);
+ const fiveHours=async()=>{
+   const chips=p.locator("#scChips button");
+   assert.deepEqual(await chips.allTextContents(),["15 分钟","30 分钟","1 小时","2 小时","5 小时","自定义"]);
+   assert.ok(await chips.evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().right<=innerWidth && b.scrollWidth<=b.clientWidth)));
+   await hit('#scChips [data-min="300"]');
+   assert.equal(await p.textContent("#scChips .on"),"5 小时");
+   assert.ok(await p.isHidden("#scCustom"));
+   await hit("#scStart");await p.waitForSelector("#scMask",{state:"hidden"});
+ };
+ await hit(first+".sc-name");await hit("label[for=scKindIn]");
+ await fiveHours();
+ const edited=await record();
+ assert.ok(Math.abs(edited.target-edited.startAt-18000000)<100);
+ await hit("#addBtn");await fiveHours();
+ const created=await p.evaluate(()=>JSON.parse(localStorage.getItem("schedule-cards-short-v1")).items.at(-1));
+ assert.notEqual(created.id,added.id);
+ assert.ok(Math.abs(created.target-created.startAt-18000000)<100);
  assert.deepEqual(errors,[]);console.log("OK",engine,width);await p.close();
 }
 (async()=>{for(const [name,engine] of Object.entries({chromium,webkit})){
