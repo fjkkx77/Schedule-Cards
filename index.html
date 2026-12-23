@@ -10578,7 +10578,13 @@ var tjOpen = false, tjClose = function(){};
 
   /* 右键标题直接弹出（桌面端），并拦掉移动端长按标题弹出系统右键菜单 */
   document.addEventListener("contextmenu", function(e){
-    if(tjOpen){ e.preventDefault(); tjClose(false, false); return; }
+    if(tjOpen){
+      e.preventDefault();
+      /* 安卓长按可能在菜单浮起后或松手时补发 contextmenu，不能把它当作第二次右键。 */
+      if((tjDrag && tjDrag.byTouch) || e.pointerType === "touch" || cmLastPtr === "touch") return;
+      tjClose(false, false);
+      return;
+    }
     var el = e.target && e.target.closest && e.target.closest("#brandTitle, #cbarTitle");
     if(!el) return;
     e.preventDefault();
